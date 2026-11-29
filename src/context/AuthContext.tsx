@@ -64,6 +64,8 @@ interface AuthContextType {
   logout: () => void;
   forgotPassword: (email: string) => Promise<ForgotResult>;
   resetPassword: (resetToken: string, newPassword: string) => Promise<ResetResult>;
+  refreshAuthSession: () => Promise<boolean>;
+  resendVerificationEmail: () => Promise<{ success: boolean; message?: string; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -475,6 +477,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshAuthSession = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    try {
+      await auth.currentUser.reload();
+      const fbUser = auth.currentUser;
+      const providerType = fbUser.providerData.some((p) => p.providerId === 'google.com')
+        ? 'google'
+        : 'password';
+      const role = await syncFirestoreUser(fbUser, providerType);
+      const profile = buildFirebaseUserProfile(fbUser, role);
+      setUser(profile);
+      return profile.role === 'admin';
+    } catch {
+      return false;
+    }
+  };
+
+  const resendVerificationEmail = async (): Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+  }> => {
+    if (!auth.currentUser) {
+      return { success: false, error: 'Please sign in first.' };
+    }
+    if (auth.currentUser.emailVerified) {
+      await refreshAuthSession();
+      return { success: true, message: 'Email is already verified!' };
+    }
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return {
+        success: true,
+        message: `Verification link sent to ${auth.currentUser.email}. Open your inbox, click the link, then click "I Verified — Refresh Access".`,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: formatFirebaseAuthError(err, 'Could not send verification email right now.'),
+      };
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -488,6 +533,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         forgotPassword,
         resetPassword,
+        refreshAuthSession,
+        resendVerificationEmail,
       }}
     >
       {children}

@@ -133,13 +133,20 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   const [newRecipientInput, setNewRecipientInput] = useState('');
 
   const fetchHistory = async (cat = categoryFilter, onlyUnread = unreadOnly) => {
+    if (!token || token === 'firebase-static-session') {
+      setHistoryItems([]);
+      setCountsByCategory({});
+      setVerifiedOrders([]);
+      return;
+    }
     setLoadingHistory(true);
     try {
       const res = await fetch(
         `/api/admin/notifications/history?category=${encodeURIComponent(cat)}&unreadOnly=${onlyUnread}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
         const data = await res.json();
         setHistoryItems(data.notifications || []);
         setCountsByCategory(data.countsByCategory || {});
@@ -147,7 +154,8 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
       const ordersRes = await fetch('/api/admin/orders', {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (ordersRes.ok) {
+      const ordCt = ordersRes.headers.get('content-type') || '';
+      if (ordersRes.ok && ordCt.includes('application/json')) {
         const ordData = await ordersRes.json();
         setVerifiedOrders(ordData.orders || []);
       }
@@ -159,16 +167,17 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   };
 
   const fetchPushDiagnostics = async () => {
+    if (!token || token === 'firebase-static-session') return;
     try {
       const [subRes, logsRes] = await Promise.all([
         fetch('/api/admin/push/subscriptions', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/admin/notifications/delivery-logs', { headers: { Authorization: `Bearer ${token}` } })
       ]);
-      if (subRes.ok) {
+      if (subRes.ok && (subRes.headers.get('content-type') || '').includes('application/json')) {
         const d = await subRes.json();
         setDevices(d.devices || []);
       }
-      if (logsRes.ok) {
+      if (logsRes.ok && (logsRes.headers.get('content-type') || '').includes('application/json')) {
         const l = await logsRes.json();
         setDeliveryLogs(l.logs || []);
         if (l.readiness) setReadiness(l.readiness);

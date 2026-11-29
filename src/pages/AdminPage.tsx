@@ -90,10 +90,79 @@ interface AdminPageProps {
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }) => {
-  const { user, token, logout, loginWithGoogle, isStaticCloudAuth } = useAuth();
+  return (
+    <AdminErrorBoundary onNavigateHome={onNavigateHome}>
+      <AdminPageInner onNavigateHome={onNavigateHome} onOpenAuth={onOpenAuth} />
+    </AdminErrorBoundary>
+  );
+};
+
+class AdminErrorBoundary extends React.Component<
+  { children: React.ReactNode; onNavigateHome: () => void },
+  { hasError: boolean; errorMessage: string }
+> {
+  constructor(props: { children: React.ReactNode; onNavigateHome: () => void }) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected rendering error' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-amber-200 p-8 shadow-xl text-center space-y-5">
+            <div className="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center text-amber-600 mx-auto">
+              <ShieldAlert className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-extrabold text-[#101B35]">Admin Workspace Recovery</h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                A display error occurred while loading this module ({this.state.errorMessage}).
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+                className="w-full py-2.5 px-4 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors"
+              >
+                Reload Admin Panel
+              </button>
+              <button
+                type="button"
+                onClick={this.props.onNavigateHome}
+                className="w-full py-2.5 px-4 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition-colors"
+              >
+                Return to Website
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }) => {
+  const {
+    user,
+    token,
+    logout,
+    loginWithGoogle,
+    isStaticCloudAuth,
+    refreshAuthSession,
+    resendVerificationEmail,
+  } = useAuth();
   const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [googleAuthError, setGoogleAuthError] = useState('');
   const [googleAuthErrorCode, setGoogleAuthErrorCode] = useState('');
+  const [verifyNotice, setVerifyNotice] = useState('');
+  const [checkingVerify, setCheckingVerify] = useState(false);
   const [staticFallbackNotice, setStaticFallbackNotice] = useState(false);
   
   // Navigation tabs (comprehensive enterprise modules)
@@ -366,16 +435,96 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
     setPortfolioList(caseStudiesData);
     setBlogList(insightsArticles);
     setPricing({ paidAdsPlatforms });
-    setBundlesConfig({ readyMade: greatValueGrowthBundles, discountPercentage: 10 });
+    setBundlesConfig({
+      readyMade: greatValueGrowthBundles,
+      discountPercentage: 10,
+      minServicesForDiscount: 2,
+    });
+    setAnalyticsData({
+      summary: {
+        uniqueVisitors: 0,
+        pageviews: 0,
+        avgSessionDurationSec: 0,
+        conversionRate: '0.0%',
+        consultationRequests: 0,
+        auditRequests: 0,
+        pricingEnquiries: 0,
+        bundleEnquiries: 0,
+        ctaClicks: 0,
+      },
+      dailySeries: [],
+      leadTypeBreakdown: [],
+      funnelStages: [],
+      pageTimeStats: [],
+      contentViewed: [],
+      buttonClicks: [],
+      topPages: [],
+      topCtas: [],
+      deviceBreakdown: { desktop: 0, mobile: 0, tablet: 0 },
+      topServices: [],
+    });
+    setSiteSettings({
+      announcementBanner: { enabled: false, text: '', linkText: '' },
+      agencyName: 'Telca Marketing',
+      contactEmail: 'hello@telcamarketing.com',
+      tagline: 'Turning Marketing Into Measurable Growth',
+      phone: '',
+    });
+    setSecurityData({
+      ownerEmail: OWNER_ADMIN_EMAIL,
+      auditLogs: [],
+    });
+    setRecoveryData({
+      primaryEmail: OWNER_ADMIN_EMAIL,
+      backupEmails: [],
+    });
+    setNotificationConfig({
+      pushEnabled: false,
+      emailBackupEnabled: false,
+      categories: {
+        consultation: true,
+        business_audit: true,
+        service_purchase: true,
+        custom_package: true,
+        contact: true,
+      },
+      securityAlerts: true,
+      notifyOnFailedLogin: true,
+      notifyOnPasswordChange: true,
+      notifyOnRecoveryChange: true,
+      notifyOnNewEnquiry: true,
+      recipientEmails: [OWNER_ADMIN_EMAIL],
+    });
     setOverviewData({
       metrics: {
         totalEnquiries: 0,
         newEnquiries: 0,
+        bundleEnquiries: 0,
+        totalPageviews: 0,
+        totalCtaClicks: 0,
+        estimatedPipelineMonthly: 0,
+        consultationEnquiries: 0,
+        auditEnquiries: 0,
+        planEnquiries: 0,
+        contactEnquiries: 0,
+        deletedEnquiriesCount: 0,
         totalUsers: 1,
         publishedServices: Object.values(servicesData).length,
         publishedCaseStudies: caseStudiesData.length,
-        publishedArticles: insightsArticles.length
-      }
+        publishedArticles: insightsArticles.length,
+      },
+      recentEnquiries: [],
+      recentActivity: [
+        {
+          id: 'static-cloud-session',
+          action: 'Cloud Owner Authenticated',
+          details: `Signed in as ${OWNER_ADMIN_EMAIL} on static hosting preview mode.`,
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      system: {
+        superAdminOwner: OWNER_ADMIN_EMAIL,
+      },
     });
   };
 
@@ -648,9 +797,49 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
             <div>Authentication: {user ? 'Logged in as ' + user.email : 'Unauthenticated Guest'}</div>
             <div>Assigned Role: <span className="font-bold text-red-600">{user?.role || 'None'}</span></div>
             <div className="text-[11px] text-slate-500 pt-1">
-              Public accounts cannot access administrative controls or private CRM data.
+              {user && user.email?.toLowerCase() === OWNER_ADMIN_EMAIL
+                ? 'Your owner email is signed in via Email/Password, but Firebase email verification is still pending. Verify via the link in your inbox or use "Continue with Google" for instant verified Admin access.'
+                : 'Public accounts cannot access administrative controls or private CRM data.'}
             </div>
           </div>
+
+          {user && user.email?.toLowerCase() === OWNER_ADMIN_EMAIL && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-left space-y-2">
+              <div className="font-bold">Verify Owner Email to Unlock Admin Panel</div>
+              {verifyNotice && (
+                <div className="text-[11px] text-amber-800 bg-white/80 p-2 rounded-lg border border-amber-200">
+                  {verifyNotice}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={checkingVerify}
+                  onClick={async () => {
+                    setCheckingVerify(true);
+                    const ok = await refreshAuthSession();
+                    setCheckingVerify(false);
+                    if (!ok) {
+                      setVerifyNotice('Still awaiting email verification. Click the verification link in your inbox first, or use "Continue with Google" below.');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-[11px] font-bold rounded-lg transition-colors"
+                >
+                  {checkingVerify ? 'Checking...' : 'I Verified — Refresh Access'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await resendVerificationEmail();
+                    setVerifyNotice(r.message || r.error || '');
+                  }}
+                  className="px-3 py-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold rounded-lg transition-colors"
+                >
+                  Resend Verification Email
+                </button>
+              </div>
+            </div>
+          )}
 
           {googleAuthError && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs text-left leading-relaxed space-y-2">
@@ -2886,10 +3075,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                     <Inbox className="w-4 h-4 text-[#356DFF]" />
                   </div>
                   <div className="text-2xl font-black text-[#101B35]">
-                    <AnimatedCounter value={overviewData.metrics.totalEnquiries || 0} />
+                    <AnimatedCounter value={overviewData.metrics?.totalEnquiries || 0} />
                   </div>
                   <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                    <span>{overviewData.metrics.newEnquiries} New Inquiries Awaiting Action</span>
+                    <span>{overviewData.metrics?.newEnquiries || 0} New Inquiries Awaiting Action</span>
                   </div>
                 </div>
 
@@ -2899,7 +3088,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                     <Package className="w-4 h-4 text-purple-600" />
                   </div>
                   <div className="text-2xl font-black text-[#101B35]">
-                    <AnimatedCounter value={overviewData.metrics.bundleEnquiries || 0} />
+                    <AnimatedCounter value={overviewData.metrics?.bundleEnquiries || 0} />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Calculated with 10% multi-service discount
@@ -2912,10 +3101,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                     <BarChart3 className="w-4 h-4 text-emerald-600" />
                   </div>
                   <div className="text-2xl font-black text-[#101B35]">
-                    <AnimatedCounter value={overviewData.metrics.totalPageviews || 0} />
+                    <AnimatedCounter value={overviewData.metrics?.totalPageviews || 0} />
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {overviewData.metrics.totalCtaClicks} CTA &amp; Button Interactions
+                    {overviewData.metrics?.totalCtaClicks || 0} CTA &amp; Button Interactions
                   </div>
                 </div>
 
@@ -2925,7 +3114,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                     <TrendingUp className="w-4 h-4 text-[#356DFF]" />
                   </div>
                   <div className="text-2xl font-black text-[#356DFF]">
-                    <AnimatedCounter value={overviewData.metrics.estimatedPipelineMonthly || 0} prefix="$" />
+                    <AnimatedCounter value={overviewData.metrics?.estimatedPipelineMonthly || 0} prefix="$" />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Active qualified &amp; proposed retainers
@@ -2936,12 +3125,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
               {/* Separate Lead Channel Breakdown Strip (Clickable Deep Links) */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 {[
-                  { tab: 'consultation' as const, label: 'Free Consultations', count: overviewData.metrics.consultationEnquiries || 0, color: 'text-[#356DFF] bg-blue-50 border-blue-100' },
-                  { tab: 'business_audit' as const, label: 'Free Business Audits', count: overviewData.metrics.auditEnquiries || 0, color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
-                  { tab: 'plan_enquiry' as const, label: 'Plan Enquiries', count: overviewData.metrics.planEnquiries || 0, color: 'text-amber-700 bg-amber-50 border-amber-100' },
-                  { tab: 'bundles' as const, label: 'Bundles & Quotes', count: overviewData.metrics.bundleEnquiries || 0, color: 'text-purple-700 bg-purple-50 border-purple-100' },
-                  { tab: 'contact' as const, label: 'Contact Inquiries', count: overviewData.metrics.contactEnquiries || 0, color: 'text-slate-700 bg-slate-50 border-slate-200' },
-                  { tab: 'trash' as const, label: 'Deleted Archive', count: overviewData.metrics.deletedEnquiriesCount || 0, color: 'text-rose-700 bg-rose-50 border-rose-100' }
+                  { tab: 'consultation' as const, label: 'Free Consultations', count: overviewData.metrics?.consultationEnquiries || 0, color: 'text-[#356DFF] bg-blue-50 border-blue-100' },
+                  { tab: 'business_audit' as const, label: 'Free Business Audits', count: overviewData.metrics?.auditEnquiries || 0, color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
+                  { tab: 'plan_enquiry' as const, label: 'Plan Enquiries', count: overviewData.metrics?.planEnquiries || 0, color: 'text-amber-700 bg-amber-50 border-amber-100' },
+                  { tab: 'bundles' as const, label: 'Bundles & Quotes', count: overviewData.metrics?.bundleEnquiries || 0, color: 'text-purple-700 bg-purple-50 border-purple-100' },
+                  { tab: 'contact' as const, label: 'Contact Inquiries', count: overviewData.metrics?.contactEnquiries || 0, color: 'text-slate-700 bg-slate-50 border-slate-200' },
+                  { tab: 'trash' as const, label: 'Deleted Archive', count: overviewData.metrics?.deletedEnquiriesCount || 0, color: 'text-rose-700 bg-rose-50 border-rose-100' }
                 ].map(item => (
                   <button
                     key={item.tab}
@@ -3018,10 +3207,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                   </div>
 
                   <div className="space-y-3">
-                    {overviewData.recentEnquiries.length === 0 ? (
+                    {(overviewData.recentEnquiries || []).length === 0 ? (
                       <p className="text-xs text-slate-500 py-6 text-center">No enquiries recorded yet.</p>
                     ) : (
-                      overviewData.recentEnquiries.map((enq: any) => (
+                      (overviewData.recentEnquiries || []).map((enq: any) => (
                         <div
                           key={enq.id}
                           onClick={() => {
@@ -3074,7 +3263,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                   </div>
 
                   <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
-                    {overviewData.recentActivity.map((act: any) => (
+                    {(overviewData.recentActivity || []).map((act: any) => (
                       <div key={act.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1">
                         <div className="flex items-center justify-between font-semibold text-slate-900">
                           <span>{act.action}</span>
@@ -3091,7 +3280,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth
                   <div className="pt-2 border-t border-slate-100 text-[11px] space-y-1 text-slate-500">
                     <div className="flex justify-between">
                       <span>Super Admin Identity:</span>
-                      <span className="font-semibold text-slate-800">{overviewData.system.superAdminOwner}</span>
+                      <span className="font-semibold text-slate-800">{overviewData.system?.superAdminOwner || OWNER_ADMIN_EMAIL}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Server Security:</span>

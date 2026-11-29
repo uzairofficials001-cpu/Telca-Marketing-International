@@ -345,6 +345,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
+              {user?.role === 'admin' && (
+                <button
+                  onClick={() => handleNavClick('admin')}
+                  className="px-2.5 xl:px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-xs font-bold rounded-xl transition-all shadow-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                >
+                  <Shield className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                  <span>Admin Panel</span>
+                </button>
+              )}
+
               {/* Free Audit Button */}
               {onOpenAudit && (
                 <button

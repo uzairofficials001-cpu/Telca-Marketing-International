@@ -3137,6 +3137,51 @@
         "timestamp": "2026-11-23T10:00:13.156Z"
       },
       "timestamp": "2026-11-23T10:00:11.893Z"
+    },
+    {
+      "id": "agg_1795944592080_3645",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 280,
+        "formatted": "4m 40s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:29:52.382Z"
+      },
+      "timestamp": "2026-11-29T09:29:52.080Z"
+    },
+    {
+      "id": "agg_1795944611750_a1pt",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 300,
+        "formatted": "5m 0s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:30:12.381Z"
+      },
+      "timestamp": "2026-11-29T09:30:11.750Z"
+    },
+    {
+      "id": "agg_1795944692078_gfzg",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 380,
+        "formatted": "6m 20s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:31:32.379Z"
+      },
+      "timestamp": "2026-11-29T09:31:32.078Z"
     }
   ],
   "ownerEmail": "uzairofficials001@gmail.com",
@@ -3295,6 +3340,15 @@
       }
     ],
     "loginHistory": [
+      {
+        "id": "log_1795944710688",
+        "email": "uzairofficials001@gmail.com",
+        "ip": "127.0.0.1",
+        "device": "node",
+        "status": "failed",
+        "reason": "Invalid password credential",
+        "timestamp": "2026-11-29T09:31:50.688Z"
+      },
       {
         "id": "log_1793962965284",
         "email": "uzairofficials001@gmail.com",
@@ -3527,7 +3581,7 @@
       "device": "desktop",
       "landingPage": "#admin",
       "startedAt": "2026-11-18T14:44:57.522Z",
-      "lastActiveAt": "2026-11-23T10:00:11.893Z",
+      "lastActiveAt": "2026-11-29T09:31:32.078Z",
       "consentGiven": true,
       "events": [
         {
@@ -4618,6 +4672,51 @@
             "timestamp": "2026-11-23T10:00:13.156Z"
           },
           "timestamp": "2026-11-23T10:00:11.893Z"
+        },
+        {
+          "id": "ev_1795944592080_2mf5",
+          "type": "time_spent",
+          "action": "Spent 4m 40s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 280,
+            "formatted": "4m 40s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:29:52.382Z"
+          },
+          "timestamp": "2026-11-29T09:29:52.080Z"
+        },
+        {
+          "id": "ev_1795944611750_xlfr",
+          "type": "time_spent",
+          "action": "Spent 5m 0s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 300,
+            "formatted": "5m 0s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:30:12.381Z"
+          },
+          "timestamp": "2026-11-29T09:30:11.750Z"
+        },
+        {
+          "id": "ev_1795944692078_e34o",
+          "type": "time_spent",
+          "action": "Spent 6m 20s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 380,
+            "formatted": "6m 20s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:31:32.379Z"
+          },
+          "timestamp": "2026-11-29T09:31:32.078Z"
         }
       ]
     },
