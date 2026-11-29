@@ -3182,6 +3182,126 @@
         "timestamp": "2026-11-29T09:31:32.379Z"
       },
       "timestamp": "2026-11-29T09:31:32.078Z"
+    },
+    {
+      "id": "agg_1795945963883_hq37",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1160,
+        "formatted": "19m 20s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:52:44.748Z"
+      },
+      "timestamp": "2026-11-29T09:52:43.883Z"
+    },
+    {
+      "id": "agg_1795945983893_4361",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1180,
+        "formatted": "19m 40s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:53:04.755Z"
+      },
+      "timestamp": "2026-11-29T09:53:03.893Z"
+    },
+    {
+      "id": "agg_1795946003869_s9ur",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1200,
+        "formatted": "20m 0s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:53:24.749Z"
+      },
+      "timestamp": "2026-11-29T09:53:23.869Z"
+    },
+    {
+      "id": "agg_1795946023891_zy1z",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1220,
+        "formatted": "20m 20s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:53:44.763Z"
+      },
+      "timestamp": "2026-11-29T09:53:43.891Z"
+    },
+    {
+      "id": "agg_1795946043887_vxhe",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1240,
+        "formatted": "20m 40s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:54:04.756Z"
+      },
+      "timestamp": "2026-11-29T09:54:03.887Z"
+    },
+    {
+      "id": "agg_1795946064184_ujoa",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1260,
+        "formatted": "21m 0s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:54:25.042Z"
+      },
+      "timestamp": "2026-11-29T09:54:24.184Z"
+    },
+    {
+      "id": "agg_1795946084167_pluk",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1280,
+        "formatted": "21m 20s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:54:45.038Z"
+      },
+      "timestamp": "2026-11-29T09:54:44.167Z"
+    },
+    {
+      "id": "agg_1795946104178_hy5b",
+      "type": "time_spent",
+      "path": "#pricing",
+      "target": "pricing",
+      "device": "desktop",
+      "metadata": {
+        "seconds": 1300,
+        "formatted": "21m 40s",
+        "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+        "screenWidth": 861,
+        "timestamp": "2026-11-29T09:55:05.038Z"
+      },
+      "timestamp": "2026-11-29T09:55:04.178Z"
     }
   ],
   "ownerEmail": "uzairofficials001@gmail.com",
@@ -3540,7 +3660,12 @@
       "service_purchase": true,
       "custom_package": true,
       "contact": true
-    }
+    },
+    "phoneNumbers": [],
+    "smsEnabled": false,
+    "whatsappAlertEnabled": false,
+    "webhookEnabled": false,
+    "alertWebhookUrl": ""
   },
   "visitorSessions": [
     {
@@ -3581,69 +3706,9 @@
       "device": "desktop",
       "landingPage": "#admin",
       "startedAt": "2026-11-18T14:44:57.522Z",
-      "lastActiveAt": "2026-11-29T09:31:32.078Z",
+      "lastActiveAt": "2026-11-29T09:55:04.178Z",
       "consentGiven": true,
       "events": [
-        {
-          "id": "ev_1795013097522_nwoc",
-          "type": "time_spent",
-          "action": "Spent 7m 20s on admin",
-          "label": "admin",
-          "path": "#admin",
-          "metadata": {
-            "seconds": 440,
-            "formatted": "7m 20s",
-            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#admin",
-            "screenWidth": 848,
-            "timestamp": "2026-11-18T14:45:02.911Z"
-          },
-          "timestamp": "2026-11-18T14:44:57.522Z"
-        },
-        {
-          "id": "ev_1795013117504_27yh",
-          "type": "time_spent",
-          "action": "Spent 7m 40s on admin",
-          "label": "admin",
-          "path": "#admin",
-          "metadata": {
-            "seconds": 460,
-            "formatted": "7m 40s",
-            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#admin",
-            "screenWidth": 848,
-            "timestamp": "2026-11-18T14:45:22.911Z"
-          },
-          "timestamp": "2026-11-18T14:45:17.504Z"
-        },
-        {
-          "id": "ev_1795013137500_azhv",
-          "type": "time_spent",
-          "action": "Spent 8m 0s on admin",
-          "label": "admin",
-          "path": "#admin",
-          "metadata": {
-            "seconds": 480,
-            "formatted": "8m 0s",
-            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#admin",
-            "screenWidth": 848,
-            "timestamp": "2026-11-18T14:45:42.910Z"
-          },
-          "timestamp": "2026-11-18T14:45:37.500Z"
-        },
-        {
-          "id": "ev_1795013157493_t3hw",
-          "type": "time_spent",
-          "action": "Spent 8m 20s on admin",
-          "label": "admin",
-          "path": "#admin",
-          "metadata": {
-            "seconds": 500,
-            "formatted": "8m 20s",
-            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#admin",
-            "screenWidth": 848,
-            "timestamp": "2026-11-18T14:46:02.911Z"
-          },
-          "timestamp": "2026-11-18T14:45:57.493Z"
-        },
         {
           "id": "ev_1795013177516_rxbm",
           "type": "time_spent",
@@ -4717,6 +4782,126 @@
             "timestamp": "2026-11-29T09:31:32.379Z"
           },
           "timestamp": "2026-11-29T09:31:32.078Z"
+        },
+        {
+          "id": "ev_1795945963883_w6sb",
+          "type": "time_spent",
+          "action": "Spent 19m 20s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1160,
+            "formatted": "19m 20s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:52:44.748Z"
+          },
+          "timestamp": "2026-11-29T09:52:43.883Z"
+        },
+        {
+          "id": "ev_1795945983893_6spf",
+          "type": "time_spent",
+          "action": "Spent 19m 40s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1180,
+            "formatted": "19m 40s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:53:04.755Z"
+          },
+          "timestamp": "2026-11-29T09:53:03.893Z"
+        },
+        {
+          "id": "ev_1795946003869_2rwk",
+          "type": "time_spent",
+          "action": "Spent 20m 0s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1200,
+            "formatted": "20m 0s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:53:24.749Z"
+          },
+          "timestamp": "2026-11-29T09:53:23.869Z"
+        },
+        {
+          "id": "ev_1795946023891_bse0",
+          "type": "time_spent",
+          "action": "Spent 20m 20s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1220,
+            "formatted": "20m 20s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:53:44.763Z"
+          },
+          "timestamp": "2026-11-29T09:53:43.891Z"
+        },
+        {
+          "id": "ev_1795946043887_zv9a",
+          "type": "time_spent",
+          "action": "Spent 20m 40s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1240,
+            "formatted": "20m 40s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:54:04.756Z"
+          },
+          "timestamp": "2026-11-29T09:54:03.887Z"
+        },
+        {
+          "id": "ev_1795946064184_7528",
+          "type": "time_spent",
+          "action": "Spent 21m 0s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1260,
+            "formatted": "21m 0s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:54:25.042Z"
+          },
+          "timestamp": "2026-11-29T09:54:24.184Z"
+        },
+        {
+          "id": "ev_1795946084167_oe6w",
+          "type": "time_spent",
+          "action": "Spent 21m 20s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1280,
+            "formatted": "21m 20s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:54:45.038Z"
+          },
+          "timestamp": "2026-11-29T09:54:44.167Z"
+        },
+        {
+          "id": "ev_1795946104178_q36m",
+          "type": "time_spent",
+          "action": "Spent 21m 40s on pricing",
+          "label": "pricing",
+          "path": "#pricing",
+          "metadata": {
+            "seconds": 1300,
+            "formatted": "21m 40s",
+            "url": "https://ais-dev-ewc6o36d5ubgjs4a2tkloa-818776418414.asia-northeast1.run.app/#pricing",
+            "screenWidth": 861,
+            "timestamp": "2026-11-29T09:55:05.038Z"
+          },
+          "timestamp": "2026-11-29T09:55:04.178Z"
         }
       ]
     },

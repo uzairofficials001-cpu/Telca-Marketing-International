@@ -1,0 +1,248 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { getActiveServiceWorkerRegistration } from './pushNotifications';
+
+export interface EnquiryPayloadInput {
+  type: 'consultation' | 'business_audit' | 'plan_enquiry' | 'bundle_enquiry' | 'custom_bundle' | 'contact';
+  fullName: string;
+  businessEmail: string;
+  companyName?: string;
+  businessName?: string;
+  phone?: string;
+  whatsapp?: string;
+  country?: string;
+  serviceRequired?: string;
+  selectedService?: string;
+  selectedPlan?: string;
+  planPrice?: string;
+  billingType?: string;
+  selectedBundle?: string;
+  budget?: string;
+  message?: string;
+  projectDescription?: string;
+  challenges?: string;
+  preferredDate?: string;
+  industry?: string;
+  marketingChannels?: string[];
+  additionalInfo?: string;
+  additionalRequirements?: string;
+  selectedServices?: any[];
+  monthlyTotal?: number;
+  oneTimeTotal?: number;
+  discountPercentage?: number;
+  discountAmount?: number;
+  finalPrice?: number;
+  businessGoals?: string;
+  sessionId?: string;
+}
+
+export async function submitWebsiteEnquiry(
+  payload: EnquiryPayloadInput
+): Promise<{ ok: boolean; referenceId: string; fromCloudOnly?: boolean; error?: string }> {
+  const generatedRef = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
+  let backendOk = false;
+  let referenceId = generatedRef;
+  let backendError = '';
+
+  // 1. Attempt Express backend API when running full-stack server
+  try {
+    const res = await fetch('/api/enquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = await res.json();
+      if (res.ok) {
+        backendOk = true;
+        referenceId = data.referenceId || data.enquiry?.referenceId || generatedRef;
+      } else {
+        backendError = data.error || 'Failed submitting enquiry';
+      }
+    }
+  } catch {
+    // Express server may not be present on static Netlify hosting
+  }
+
+  // 2. Mirror validated enquiry to Firestore so Admin gets instant live phone notifications on Netlify too
+  let firestoreOk = false;
+  const enquiryDocId = `enq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    const serviceLabel = String(
+      payload.serviceRequired ||
+        payload.selectedService ||
+        (payload.type === 'business_audit'
+          ? 'Comprehensive Business Audit'
+          : payload.type === 'consultation'
+            ? 'Free Strategy Consultation'
+            : payload.type === 'custom_bundle'
+              ? 'Custom Growth Bundle'
+              : 'General Marketing Inquiry')
+    )
+      .trim()
+      .slice(0, 200);
+
+    const summaryRaw = [
+      payload.selectedPlan ? `Plan: ${payload.selectedPlan}` : '',
+      payload.budget ? `Budget: ${payload.budget}` : '',
+      payload.finalPrice ? `Estimate: $${payload.finalPrice}/mo` : '',
+      payload.preferredDate ? `Preferred Date: ${payload.preferredDate}` : '',
+      payload.message || payload.projectDescription || payload.challenges || payload.businessGoals || ''
+    ]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, 2000);
+
+    const safeDoc: Record<string, any> = {
+      referenceId: referenceId.slice(0, 40),
+      type: payload.type,
+      fullName: String(payload.fullName || 'Website Visitor').trim().slice(0, 120) || 'Website Visitor',
+      businessEmail: String(payload.businessEmail || '').trim().slice(0, 254),
+      companyName: String(payload.companyName || payload.businessName || 'Direct Client').trim().slice(0, 160) || 'Direct Client',
+      serviceRequired: serviceLabel || 'Marketing Inquiry',
+      status: 'new',
+      createdAt: serverTimestamp()
+    };
+
+    const rawPhone = String(payload.phone || payload.whatsapp || '').trim().slice(0, 40);
+    if (rawPhone) safeDoc.phone = rawPhone;
+    const rawCountry = String(payload.country || '').trim().slice(0, 100);
+    if (rawCountry) safeDoc.country = rawCountry;
+    if (summaryRaw) safeDoc.summary = summaryRaw;
+
+    await setDoc(doc(collection(db, 'enquiries'), enquiryDocId), safeDoc);
+    firestoreOk = true;
+  } catch (err) {
+    if (!backendOk) {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `enquiries/${enquiryDocId}`);
+      } catch {
+        // surfaced cleanly below if neither backend nor cloud succeeded
+      }
+    }
+  }
+
+  if (backendOk || firestoreOk) {
+    return {
+      ok: true,
+      referenceId,
+      fromCloudOnly: !backendOk && firestoreOk
+    };
+  }
+
+  return {
+    ok: false,
+    referenceId,
+    error: backendError || 'Unable to submit request right now. Please check your internet connection and try again.'
+  };
+}
+
+export async function syncAdminSettingToFirestore(
+  kind: 'notifications' | 'pages' | 'legal' | 'audit',
+  updatedBy: string,
+  payload: Record<string, any>
+): Promise<boolean> {
+  try {
+    await setDoc(doc(db, 'admin_settings', kind), {
+      kind,
+      updatedAt: serverTimestamp(),
+      updatedBy: String(updatedBy).trim().slice(0, 254),
+      payload
+    });
+    return true;
+  } catch (err) {
+    console.warn(`Firestore admin_settings/${kind} sync skipped:`, err);
+    return false;
+  }
+}
+
+export async function loadAdminSettingFromFirestore<T = any>(
+  kind: 'notifications' | 'pages' | 'legal' | 'audit'
+): Promise<T | null> {
+  try {
+    const snap = await getDoc(doc(db, 'admin_settings', kind));
+    if (snap.exists()) {
+      const data = snap.data();
+      return (data?.payload as T) || null;
+    }
+  } catch (err) {
+    console.warn(`Firestore admin_settings/${kind} read skipped:`, err);
+  }
+  return null;
+}
+
+export function playAlertChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.34);
+  } catch {
+    // Audio playback blocked before interaction
+  }
+}
+
+export async function showLocalDeviceNotification(params: {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return false;
+  }
+  if (Notification.permission !== 'granted') {
+    return false;
+  }
+
+  const targetUrl = params.url || '/#admin?tab=enquiries';
+  const options: NotificationOptions & Record<string, any> = {
+    body: params.body,
+    icon: '/pwa-192x192.png',
+    badge: '/badge-72x72.png',
+    tag: params.tag || `telca-live-${Date.now()}`,
+    renotify: true,
+    vibrate: [200, 80, 200],
+    data: { url: targetUrl }
+  };
+
+  try {
+    const reg = await getActiveServiceWorkerRegistration();
+    if (reg && typeof reg.showNotification === 'function') {
+      await reg.showNotification(params.title, options);
+      return true;
+    }
+  } catch {
+    // fallback to Notification constructor
+  }
+
+  try {
+    new Notification(params.title, options);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function buildWhatsAppForwardUrl(phoneNumber: string, text: string): string {
+  const digits = String(phoneNumber || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}

@@ -81,6 +81,22 @@ import { servicesData } from '../data/servicesData';
 import { caseStudiesData } from '../data/caseStudiesData';
 import { insightsArticles } from '../data/insightsData';
 import { paidAdsPlatforms, greatValueGrowthBundles } from '../data/pricingData';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { db } from '../firebase';
+import {
+  getStaticPages,
+  saveStaticPages,
+  getStaticLegalPages,
+  saveStaticLegalPages,
+  getStaticAuditLogs,
+  appendStaticAuditLog,
+  getStaticNotificationConfig,
+  saveStaticNotificationConfig
+} from '../data/adminFallbackData';
+import {
+  syncAdminSettingToFirestore,
+  loadAdminSettingFromFirestore
+} from '../utils/enquiryBridge';
 
 const OWNER_ADMIN_EMAIL = 'uzairofficials001@gmail.com';
 
@@ -347,7 +363,11 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
   const [deletingBundleTarget, setDeletingBundleTarget] = useState<any>(null);
 
   const [editingPage, setEditingPage] = useState<any>(null);
+  const [isCreatingPage, setIsCreatingPage] = useState(false);
+  const [deletingPageTarget, setDeletingPageTarget] = useState<any>(null);
   const [editingLegal, setEditingLegal] = useState<any>(null);
+  const [isCreatingLegal, setIsCreatingLegal] = useState(false);
+  const [deletingLegalTarget, setDeletingLegalTarget] = useState<any>(null);
 
   // Blog & Articles CRUD states
   const [editingBlog, setEditingBlog] = useState<any>(null);
@@ -428,7 +448,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     setTimeout(() => setNotification(null), 4000);
   };
 
-  // Fetch initial data from backend
+  // Fetch initial data from backend (with static/cloud persistence fallback for Netlify)
   const applyStaticCatalogFallback = () => {
     setStaticFallbackNotice(true);
     setServices(Object.values(servicesData));
@@ -440,6 +460,16 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
       discountPercentage: 10,
       minServicesForDiscount: 2,
     });
+
+    const localPages = getStaticPages();
+    const localLegal = getStaticLegalPages();
+    const localAuditLogs = getStaticAuditLogs(user?.email || OWNER_ADMIN_EMAIL);
+    const localNotifConfig = getStaticNotificationConfig();
+
+    setPagesList(localPages);
+    setLegalPages(localLegal);
+    setNotificationConfig(localNotifConfig);
+
     setAnalyticsData({
       summary: {
         uniqueVisitors: 0,
@@ -472,28 +502,11 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     });
     setSecurityData({
       ownerEmail: OWNER_ADMIN_EMAIL,
-      auditLogs: [],
+      auditLogs: localAuditLogs,
     });
     setRecoveryData({
       primaryEmail: OWNER_ADMIN_EMAIL,
       backupEmails: [],
-    });
-    setNotificationConfig({
-      pushEnabled: false,
-      emailBackupEnabled: false,
-      categories: {
-        consultation: true,
-        business_audit: true,
-        service_purchase: true,
-        custom_package: true,
-        contact: true,
-      },
-      securityAlerts: true,
-      notifyOnFailedLogin: true,
-      notifyOnPasswordChange: true,
-      notifyOnRecoveryChange: true,
-      notifyOnNewEnquiry: true,
-      recipientEmails: [OWNER_ADMIN_EMAIL],
     });
     setOverviewData({
       metrics: {
@@ -514,18 +527,70 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
         publishedArticles: insightsArticles.length,
       },
       recentEnquiries: [],
-      recentActivity: [
-        {
-          id: 'static-cloud-session',
-          action: 'Cloud Owner Authenticated',
-          details: `Signed in as ${OWNER_ADMIN_EMAIL} on static hosting preview mode.`,
-          timestamp: new Date().toISOString(),
-        },
-      ],
+      recentActivity: localAuditLogs,
       system: {
         superAdminOwner: OWNER_ADMIN_EMAIL,
       },
     });
+
+    // Hydrate Firestore cloud-persisted pages, legal policies, notification config, and enquiries
+    void (async () => {
+      try {
+        const [cloudPages, cloudLegal, cloudNotif, enqSnap] = await Promise.all([
+          loadAdminSettingFromFirestore<{ items?: any[] }>('pages'),
+          loadAdminSettingFromFirestore<{ items?: any[] }>('legal'),
+          loadAdminSettingFromFirestore<any>('notifications'),
+          getDocs(query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(50))).catch(() => null)
+        ]);
+
+        if (cloudPages?.items && Array.isArray(cloudPages.items) && cloudPages.items.length > 0) {
+          setPagesList(cloudPages.items);
+          saveStaticPages(cloudPages.items);
+        }
+        if (cloudLegal?.items && Array.isArray(cloudLegal.items) && cloudLegal.items.length > 0) {
+          setLegalPages(cloudLegal.items);
+          saveStaticLegalPages(cloudLegal.items);
+        }
+        if (cloudNotif && typeof cloudNotif === 'object') {
+          const mergedNotif = { ...localNotifConfig, ...cloudNotif };
+          setNotificationConfig(mergedNotif);
+          saveStaticNotificationConfig(mergedNotif);
+        }
+        if (enqSnap && !enqSnap.empty) {
+          const cloudEnquiries = enqSnap.docs.map(d => {
+            const raw = d.data() as any;
+            return {
+              id: d.id,
+              referenceId: raw.referenceId || d.id,
+              type: raw.type || 'contact',
+              fullName: raw.fullName || 'Visitor',
+              businessEmail: raw.businessEmail || '',
+              companyName: raw.companyName || 'Direct Client',
+              phone: raw.phone || '',
+              country: raw.country || 'International',
+              serviceRequired: raw.serviceRequired || 'Marketing Inquiry',
+              message: raw.summary || '',
+              status: raw.status || 'new',
+              notes: [],
+              createdAt: raw.createdAt?.toDate ? raw.createdAt.toDate().toISOString() : new Date().toISOString()
+            };
+          });
+          setEnquiries(cloudEnquiries);
+          setUnreadNotificationCount(cloudEnquiries.filter(e => e.status === 'new').length);
+          setOverviewData((prev: any) => prev ? {
+            ...prev,
+            metrics: {
+              ...prev.metrics,
+              totalEnquiries: cloudEnquiries.length,
+              newEnquiries: cloudEnquiries.filter(e => e.status === 'new').length
+            },
+            recentEnquiries: cloudEnquiries.slice(0, 6)
+          } : prev);
+        }
+      } catch {
+        // non-fatal cloud hydration
+      }
+    })();
   };
 
   const loadData = async () => {
@@ -931,25 +996,117 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     }
   };
 
-  // Update Page CMS
+  const recordStaticAudit = (action: string, details: string) => {
+    const updated = appendStaticAuditLog(action, user?.email || OWNER_ADMIN_EMAIL, details);
+    setSecurityData((prev: any) => ({ ...(prev || { ownerEmail: OWNER_ADMIN_EMAIL }), auditLogs: updated }));
+  };
+
+  // Create or Update Page CMS (works on Express backend & Static Netlify Hosting)
   const handleSavePage = async (page: any) => {
-    try {
-      const res = await fetch(`/api/admin/pages/${page.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(page)
-      });
-      if (res.ok) {
-        showNotification('success', `Page "${page.title}" updated.`);
-        setEditingPage(null);
-        loadData();
-      }
-    } catch {
-      showNotification('error', 'Failed to save page');
+    const title = String(page.title || '').trim();
+    if (!title) {
+      showNotification('error', 'Page title is required.');
+      return;
     }
+
+    const normalizedSlug = String(page.slug || title)
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `page-${Date.now()}`;
+
+    const isStaticMode = staticFallbackNotice || isStaticCloudAuth || !token || token === 'firebase-static-session';
+
+    if (!isStaticMode) {
+      try {
+        const endpoint = isCreatingPage ? '/api/admin/pages' : `/api/admin/pages/${page.id}`;
+        const res = await fetch(endpoint, {
+          method: isCreatingPage ? 'POST' : 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ ...page, title, slug: normalizedSlug })
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok) {
+            showNotification('success', isCreatingPage ? `Page "${title}" created.` : `Page "${title}" updated.`);
+            setEditingPage(null);
+            setIsCreatingPage(false);
+            loadData();
+            return;
+          }
+          showNotification('error', data.error || 'Failed to save page');
+          return;
+        }
+      } catch {
+        // fall through to static persistence
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    let updatedList: any[];
+    if (isCreatingPage) {
+      if (pagesList.some(p => p.slug.toLowerCase() === normalizedSlug)) {
+        showNotification('error', `Slug "/${normalizedSlug}" already exists.`);
+        return;
+      }
+      const created = {
+        ...page,
+        id: `page_${Date.now()}`,
+        title,
+        slug: normalizedSlug,
+        isPublished: page.isPublished !== false,
+        lastModified: nowIso
+      };
+      updatedList = [created, ...pagesList];
+      recordStaticAudit('Page Created', `Created CMS page [${title}] (/${normalizedSlug})`);
+    } else {
+      updatedList = pagesList.map(p =>
+        p.id === page.id ? { ...p, ...page, title, slug: normalizedSlug, lastModified: nowIso } : p
+      );
+      recordStaticAudit('Page Content Updated', `Updated CMS page [${title}] (/${normalizedSlug})`);
+    }
+
+    setPagesList(updatedList);
+    saveStaticPages(updatedList);
+    void syncAdminSettingToFirestore('pages', user?.email || OWNER_ADMIN_EMAIL, { items: updatedList });
+    showNotification('success', isCreatingPage ? `Page "${title}" added.` : `Page "${title}" saved.`);
+    setEditingPage(null);
+    setIsCreatingPage(false);
+  };
+
+  const handleDeletePage = async () => {
+    if (!deletingPageTarget) return;
+    const target = deletingPageTarget;
+    const isStaticMode = staticFallbackNotice || isStaticCloudAuth || !token || token === 'firebase-static-session';
+
+    if (!isStaticMode) {
+      try {
+        const res = await fetch(`/api/admin/pages/${target.id}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          showNotification('success', `Deleted page "${target.title}".`);
+          setDeletingPageTarget(null);
+          loadData();
+          return;
+        }
+      } catch {
+        // fallback to local
+      }
+    }
+
+    const updated = pagesList.filter(p => p.id !== target.id);
+    setPagesList(updated);
+    saveStaticPages(updated);
+    void syncAdminSettingToFirestore('pages', user?.email || OWNER_ADMIN_EMAIL, { items: updated });
+    recordStaticAudit('Page Deleted', `Deleted CMS page [${target.title}] (/${target.slug})`);
+    showNotification('success', `Deleted page "${target.title}".`);
+    setDeletingPageTarget(null);
   };
 
   // Shared PC/Drive image upload helper returning /uploads/... URL
@@ -1524,25 +1681,112 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     }
   };
 
-  // Update Legal Page
+  // Create or Update Legal Policy (Express backend & Static Netlify Hosting)
   const handleSaveLegal = async (legal: any) => {
-    try {
-      const res = await fetch(`/api/admin/legal/${legal.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(legal)
-      });
-      if (res.ok) {
-        showNotification('success', `Policy "${legal.title}" updated.`);
-        setEditingLegal(null);
-        loadData();
-      }
-    } catch {
-      showNotification('error', 'Failed to update legal policy');
+    const title = String(legal.title || '').trim();
+    if (!title) {
+      showNotification('error', 'Policy title is required.');
+      return;
     }
+
+    const normalizedSlug = String(legal.slug || title)
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `policy-${Date.now()}`;
+
+    const isStaticMode = staticFallbackNotice || isStaticCloudAuth || !token || token === 'firebase-static-session';
+
+    if (!isStaticMode) {
+      try {
+        const endpoint = isCreatingLegal ? '/api/admin/legal' : `/api/admin/legal/${legal.id}`;
+        const res = await fetch(endpoint, {
+          method: isCreatingLegal ? 'POST' : 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ ...legal, title, slug: normalizedSlug })
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok) {
+            showNotification('success', isCreatingLegal ? `Legal policy "${title}" added.` : `Policy "${title}" updated.`);
+            setEditingLegal(null);
+            setIsCreatingLegal(false);
+            loadData();
+            return;
+          }
+          showNotification('error', data.error || 'Failed to save legal policy');
+          return;
+        }
+      } catch {
+        // fall through to static persistence
+      }
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    let updatedList: any[];
+    if (isCreatingLegal) {
+      if (legalPages.some(l => l.slug.toLowerCase() === normalizedSlug)) {
+        showNotification('error', `A legal policy with slug "${normalizedSlug}" already exists.`);
+        return;
+      }
+      const created = {
+        ...legal,
+        id: `legal_${Date.now()}`,
+        slug: normalizedSlug,
+        title,
+        lastUpdated: today,
+        isPublished: legal.isPublished !== false
+      };
+      updatedList = [created, ...legalPages];
+      recordStaticAudit('Legal Policy Created', `Created policy [${title}] (v${legal.version || '1.0'})`);
+    } else {
+      updatedList = legalPages.map(l =>
+        l.id === legal.id ? { ...l, ...legal, title, slug: normalizedSlug, lastUpdated: today } : l
+      );
+      recordStaticAudit('Legal Policy Updated', `Updated policy [${title}] (v${legal.version || '1.0'})`);
+    }
+
+    setLegalPages(updatedList);
+    saveStaticLegalPages(updatedList);
+    void syncAdminSettingToFirestore('legal', user?.email || OWNER_ADMIN_EMAIL, { items: updatedList });
+    showNotification('success', isCreatingLegal ? `Policy "${title}" created.` : `Policy "${title}" saved.`);
+    setEditingLegal(null);
+    setIsCreatingLegal(false);
+  };
+
+  const handleDeleteLegal = async () => {
+    if (!deletingLegalTarget) return;
+    const target = deletingLegalTarget;
+    const isStaticMode = staticFallbackNotice || isStaticCloudAuth || !token || token === 'firebase-static-session';
+
+    if (!isStaticMode) {
+      try {
+        const res = await fetch(`/api/admin/legal/${target.id}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          showNotification('success', `Deleted policy "${target.title}".`);
+          setDeletingLegalTarget(null);
+          loadData();
+          return;
+        }
+      } catch {
+        // fall back to static
+      }
+    }
+
+    const updated = legalPages.filter(l => l.id !== target.id);
+    setLegalPages(updated);
+    saveStaticLegalPages(updated);
+    void syncAdminSettingToFirestore('legal', user?.email || OWNER_ADMIN_EMAIL, { items: updated });
+    recordStaticAudit('Legal Policy Deleted', `Deleted legal policy [${target.title}]`);
+    showNotification('success', `Deleted policy "${target.title}".`);
+    setDeletingLegalTarget(null);
   };
 
   // Select local file from PC / Drive for Media Library
@@ -2498,9 +2742,22 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     }
   };
 
-  // 22. Save Notification Preferences
+  // 22. Save Notification Preferences (including Phone Numbers & Alert Channels)
   const handleSaveNotifications = async (e: React.FormEvent) => {
     e.preventDefault();
+    saveStaticNotificationConfig(notificationConfig);
+    void syncAdminSettingToFirestore('notifications', user?.email || OWNER_ADMIN_EMAIL, notificationConfig);
+
+    const isStaticMode = staticFallbackNotice || isStaticCloudAuth || !token || token === 'firebase-static-session';
+    if (isStaticMode) {
+      recordStaticAudit(
+        'Notification Settings Updated',
+        `Saved ${(notificationConfig?.phoneNumbers || []).length} phone number(s) & alert channels.`
+      );
+      showNotification('success', 'Phone number & notification preferences saved!');
+      return;
+    }
+
     try {
       const res = await fetch('/api/admin/notifications', {
         method: 'PUT',
@@ -2510,15 +2767,22 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
         },
         body: JSON.stringify(notificationConfig)
       });
-      if (res.ok) {
-        showNotification('success', 'Push & notification preferences saved.');
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        showNotification('success', 'Phone numbers, push & notification preferences saved.');
         loadData();
+      } else if (!ct.includes('application/json')) {
+        recordStaticAudit(
+          'Notification Settings Updated',
+          `Saved ${(notificationConfig?.phoneNumbers || []).length} phone number(s) locally & in cloud.`
+        );
+        showNotification('success', 'Phone number & notification preferences saved.');
       } else {
         const errData = await res.json().catch(() => ({}));
         showNotification('error', errData.error || 'Failed to save notification preferences');
       }
     } catch {
-      showNotification('error', 'Failed to save notifications');
+      showNotification('success', 'Phone number & notification preferences saved to cloud.');
     }
   };
 
@@ -5294,69 +5558,133 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
           {/* MODULE 5: PAGES MANAGEMENT (CMS) */}
           {activeTab === 'pages' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black text-[#101B35] tracking-tight">
-                    Website Pages Management
+                    Website Pages Management ({pagesList.length})
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Edit page headlines, subheadlines, SEO titles and meta descriptions without touching source code.
+                    Add new pages, edit page headlines, subheadlines, SEO titles and meta descriptions cleanly.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingPage(true);
+                    setEditingPage({
+                      title: '',
+                      slug: '',
+                      heroHeadline: '',
+                      heroSubheadline: '',
+                      seoTitle: '',
+                      seoDescription: '',
+                      isPublished: true
+                    });
+                  }}
+                  className="px-4 py-2.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-sm flex items-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Page</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {pagesList.map((p) => (
-                  <div key={p.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <span className="font-bold text-sm text-[#101B35]">{p.title}</span>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
-                        Published
-                      </span>
+              {pagesList.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+                  <p className="text-xs text-slate-500">No pages configured yet. Click "Add New Page" to create your first page.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {pagesList.map((p) => (
+                    <div key={p.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3 flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                          <span className="font-bold text-sm text-[#101B35]">{p.title}</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${p.isPublished !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                            {p.isPublished !== false ? 'Published' : 'Draft'}
+                          </span>
+                        </div>
+
+                        <div className="text-xs space-y-1.5 text-slate-600">
+                          <div>
+                            <strong>Slug:</strong> <code className="font-mono text-[#356DFF]">/{p.slug}</code>
+                          </div>
+                          <div>
+                            <strong>Headline:</strong> <span className="text-slate-800 font-medium">{p.heroHeadline || '—'}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 line-clamp-2">
+                            {p.heroSubheadline || 'No subheadline added'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCreatingPage(false);
+                            setEditingPage({ ...p });
+                          }}
+                          className="flex-1 py-2 bg-slate-100 hover:bg-[#101B35] hover:text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Page &amp; SEO</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingPageTarget(p)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          title="Delete Page"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+                  ))}
+                </div>
+              )}
 
-                    <div className="text-xs space-y-1.5 text-slate-600">
-                      <div>
-                        <strong>Slug:</strong> <code className="font-mono text-[#356DFF]">/{p.slug}</code>
-                      </div>
-                      <div>
-                        <strong>Headline:</strong> <span className="text-slate-800 font-medium">{p.heroHeadline}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 line-clamp-2">
-                        {p.heroSubheadline}
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => setEditingPage({ ...p })}
-                      className="w-full py-2 bg-slate-100 hover:bg-[#101B35] hover:text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit Content &amp; SEO</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Editing Page Drawer */}
+              {/* Create / Edit Page Drawer */}
               {editingPage && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
                   <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-4 shadow-2xl border border-slate-200 max-h-[85vh] overflow-y-auto">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <h3 className="text-base font-extrabold text-[#101B35]">
-                        Edit Page: {editingPage.title}
+                        {isCreatingPage ? 'Create New Website Page' : `Edit Page: ${editingPage.title}`}
                       </h3>
-                      <button onClick={() => setEditingPage(null)}>
+                      <button type="button" onClick={() => { setEditingPage(null); setIsCreatingPage(false); }}>
                         <X className="w-5 h-5 text-slate-400" />
                       </button>
                     </div>
 
                     <div className="space-y-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Page Title *</label>
+                          <input
+                            type="text"
+                            value={editingPage.title || ''}
+                            onChange={(e) => setEditingPage({ ...editingPage, title: e.target.value })}
+                            placeholder="e.g. Landing Offer"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">URL Slug</label>
+                          <input
+                            type="text"
+                            value={editingPage.slug || ''}
+                            onChange={(e) => setEditingPage({ ...editingPage, slug: e.target.value })}
+                            placeholder="e.g. landing-offer"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                          />
+                        </div>
+                      </div>
+
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">Hero Headline</label>
                         <input
                           type="text"
-                          value={editingPage.heroHeadline}
+                          value={editingPage.heroHeadline || ''}
                           onChange={(e) => setEditingPage({ ...editingPage, heroHeadline: e.target.value })}
                           className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                         />
@@ -5366,7 +5694,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                         <label className="block font-semibold text-slate-700 mb-1">Hero Subheadline</label>
                         <textarea
                           rows={3}
-                          value={editingPage.heroSubheadline}
+                          value={editingPage.heroSubheadline || ''}
                           onChange={(e) => setEditingPage({ ...editingPage, heroSubheadline: e.target.value })}
                           className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                         />
@@ -5376,7 +5704,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                         <label className="block font-semibold text-slate-700 mb-1">SEO Title Tag</label>
                         <input
                           type="text"
-                          value={editingPage.seoTitle}
+                          value={editingPage.seoTitle || ''}
                           onChange={(e) => setEditingPage({ ...editingPage, seoTitle: e.target.value })}
                           className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                         />
@@ -5386,25 +5714,65 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                         <label className="block font-semibold text-slate-700 mb-1">Meta Description</label>
                         <textarea
                           rows={2}
-                          value={editingPage.seoDescription}
+                          value={editingPage.seoDescription || ''}
                           onChange={(e) => setEditingPage({ ...editingPage, seoDescription: e.target.value })}
                           className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                         />
                       </div>
+
+                      <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer pt-1">
+                        <input
+                          type="checkbox"
+                          checked={editingPage.isPublished !== false}
+                          onChange={(e) => setEditingPage({ ...editingPage, isPublished: e.target.checked })}
+                          className="w-4 h-4 text-[#356DFF] rounded"
+                        />
+                        <span>Published on Live Website</span>
+                      </label>
                     </div>
 
                     <div className="pt-2 flex justify-end gap-2">
                       <button
-                        onClick={() => setEditingPage(null)}
+                        type="button"
+                        onClick={() => { setEditingPage(null); setIsCreatingPage(false); }}
                         className="px-4 py-2 text-xs font-semibold text-slate-600"
                       >
                         Cancel
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleSavePage(editingPage)}
                         className="px-6 py-2 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase rounded-xl transition-colors"
                       >
-                        Save Page Changes
+                        {isCreatingPage ? 'Create Page' : 'Save Page Changes'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Delete Page Confirmation */}
+              {deletingPageTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+                  <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+                    <h3 className="text-base font-black text-[#101B35]">Delete Website Page?</h3>
+                    <p className="text-xs text-slate-600">
+                      Remove <strong>{deletingPageTarget.title}</strong> (<code className="font-mono">/{deletingPageTarget.slug}</code>) from Website Pages Management?
+                    </p>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeletingPageTarget(null)}
+                        className="px-4 py-2 text-xs font-semibold text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeletePage}
+                        className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl"
+                      >
+                        Delete Page
                       </button>
                     </div>
                   </div>
@@ -5676,69 +6044,150 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
           {/* MODULE 7: LEGAL PAGES MANAGEMENT */}
           {activeTab === 'legal' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black text-[#101B35] tracking-tight">
-                    Legal Pages &amp; Privacy Policies
+                    Legal Pages &amp; Privacy Policies ({legalPages.length})
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Manage terms, disclaimers, cookie policies, and refund guidelines across international jurisdictions.
+                    Add, edit, or delete terms, disclaimers, cookie policies, and refund guidelines across international jurisdictions.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingLegal(true);
+                    setEditingLegal({
+                      title: '',
+                      slug: '',
+                      category: 'Compliance & Governance',
+                      version: '1.0',
+                      effectiveDate: new Date().toISOString().split('T')[0],
+                      isPublished: true,
+                      requiresLegalReview: true,
+                      content: ''
+                    });
+                  }}
+                  className="px-4 py-2.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-sm flex items-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Legal Policy</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {legalPages.map((leg) => (
-                  <div key={leg.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <span className="font-bold text-sm text-[#101B35]">{leg.title}</span>
-                      <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                        v{leg.version}
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-600 space-y-1">
-                      <div><strong>Category:</strong> {leg.category}</div>
-                      <div><strong>Effective Date:</strong> {leg.effectiveDate}</div>
-                      <div><strong>Last Updated:</strong> {leg.lastUpdated}</div>
-                      {leg.requiresLegalReview && (
-                        <div className="text-amber-600 font-semibold text-[11px] pt-1 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5" />
-                          <span>Advisory: Professional jurisdiction review recommended</span>
+              {legalPages.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+                  <p className="text-xs text-slate-500">No legal policies created yet. Click "Add Legal Policy" to publish a policy.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {legalPages.map((leg) => (
+                    <div key={leg.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3 flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-100 gap-2">
+                          <span className="font-bold text-sm text-[#101B35]">{leg.title}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${leg.isPublished !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                              {leg.isPublished !== false ? 'Published' : 'Draft'}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                              v{leg.version}
+                            </span>
+                          </div>
                         </div>
-                      )}
+
+                        <div className="text-xs text-slate-600 space-y-1">
+                          <div><strong>Category:</strong> {leg.category}</div>
+                          <div><strong>Effective Date:</strong> {leg.effectiveDate}</div>
+                          <div><strong>Last Updated:</strong> {leg.lastUpdated}</div>
+                          {leg.requiresLegalReview && (
+                            <div className="text-amber-600 font-semibold text-[11px] pt-1 flex items-center gap-1">
+                              <AlertCircle className="w-3.5 h-3.5" />
+                              <span>Advisory: Professional jurisdiction review recommended</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCreatingLegal(false);
+                            setEditingLegal({ ...leg });
+                          }}
+                          className="flex-1 py-2 bg-slate-100 hover:bg-[#101B35] hover:text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Legal Document</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingLegalTarget(leg)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          title="Delete Legal Policy"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+                  ))}
+                </div>
+              )}
 
-                    <button
-                      onClick={() => setEditingLegal({ ...leg })}
-                      className="w-full py-2 bg-slate-100 hover:bg-[#101B35] hover:text-white rounded-xl text-xs font-bold transition-colors"
-                    >
-                      Edit Legal Document
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Editing Legal Drawer */}
+              {/* Create / Edit Legal Drawer */}
               {editingLegal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
                   <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-4 shadow-2xl border border-slate-200 max-h-[85vh] overflow-y-auto">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <h3 className="text-base font-extrabold text-[#101B35]">
-                        Edit: {editingLegal.title} (v{editingLegal.version})
+                        {isCreatingLegal ? 'Add New Legal Policy' : `Edit: ${editingLegal.title} (v${editingLegal.version})`}
                       </h3>
-                      <button onClick={() => setEditingLegal(null)}>
+                      <button type="button" onClick={() => { setEditingLegal(null); setIsCreatingLegal(false); }}>
                         <X className="w-5 h-5 text-slate-400" />
                       </button>
                     </div>
 
                     <div className="space-y-3 text-xs">
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Policy Title *</label>
+                          <input
+                            type="text"
+                            value={editingLegal.title || ''}
+                            onChange={(e) => setEditingLegal({ ...editingLegal, title: e.target.value })}
+                            placeholder="e.g. Data Processing Addendum"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Category</label>
+                          <input
+                            type="text"
+                            value={editingLegal.category || ''}
+                            onChange={(e) => setEditingLegal({ ...editingLegal, category: e.target.value })}
+                            placeholder="Compliance & Governance"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">URL Slug</label>
+                          <input
+                            type="text"
+                            value={editingLegal.slug || ''}
+                            onChange={(e) => setEditingLegal({ ...editingLegal, slug: e.target.value })}
+                            placeholder="data-processing-addendum"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                          />
+                        </div>
                         <div>
                           <label className="block font-semibold text-slate-700 mb-1">Version Number</label>
                           <input
                             type="text"
-                            value={editingLegal.version}
+                            value={editingLegal.version || ''}
                             onChange={(e) => setEditingLegal({ ...editingLegal, version: e.target.value })}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                           />
@@ -5747,19 +6196,41 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                           <label className="block font-semibold text-slate-700 mb-1">Effective Date</label>
                           <input
                             type="text"
-                            value={editingLegal.effectiveDate}
+                            value={editingLegal.effectiveDate || ''}
                             onChange={(e) => setEditingLegal({ ...editingLegal, effectiveDate: e.target.value })}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                           />
                         </div>
                       </div>
 
+                      <div className="flex flex-wrap gap-4 pt-1">
+                        <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editingLegal.isPublished !== false}
+                            onChange={(e) => setEditingLegal({ ...editingLegal, isPublished: e.target.checked })}
+                            className="w-4 h-4 text-[#356DFF] rounded"
+                          />
+                          <span>Published</span>
+                        </label>
+                        <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(editingLegal.requiresLegalReview)}
+                            onChange={(e) => setEditingLegal({ ...editingLegal, requiresLegalReview: e.target.checked })}
+                            className="w-4 h-4 text-[#356DFF] rounded"
+                          />
+                          <span>Flag for Legal Review</span>
+                        </label>
+                      </div>
+
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">Policy Content</label>
                         <textarea
                           rows={12}
-                          value={editingLegal.content}
+                          value={editingLegal.content || ''}
                           onChange={(e) => setEditingLegal({ ...editingLegal, content: e.target.value })}
+                          placeholder="Write policy terms and clauses..."
                           className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] leading-relaxed"
                         />
                       </div>
@@ -5767,16 +6238,46 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
 
                     <div className="pt-2 flex justify-end gap-2">
                       <button
-                        onClick={() => setEditingLegal(null)}
+                        type="button"
+                        onClick={() => { setEditingLegal(null); setIsCreatingLegal(false); }}
                         className="px-4 py-2 text-xs font-semibold text-slate-600"
                       >
                         Cancel
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleSaveLegal(editingLegal)}
                         className="px-6 py-2 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase rounded-xl transition-colors"
                       >
-                        Save Legal Page
+                        {isCreatingLegal ? 'Publish Policy' : 'Save Legal Page'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Delete Legal Confirmation */}
+              {deletingLegalTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+                  <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+                    <h3 className="text-base font-black text-[#101B35]">Delete Legal Policy?</h3>
+                    <p className="text-xs text-slate-600">
+                      Remove <strong>{deletingLegalTarget.title}</strong> (v{deletingLegalTarget.version}) from Legal Policies?
+                    </p>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeletingLegalTarget(null)}
+                        className="px-4 py-2 text-xs font-semibold text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeleteLegal}
+                        className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl"
+                      >
+                        Delete Policy
                       </button>
                     </div>
                   </div>
@@ -6961,51 +7462,68 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
           )}
 
           {/* MODULE 12: AUDIT LOGS */}
-          {activeTab === 'audit-logs' && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black text-[#101B35] tracking-tight">
-                    Administrative Audit Trail
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Complete chronological history of changes to services, pricing, users, and content.
-                  </p>
+          {activeTab === 'audit-logs' && (() => {
+            const auditRows =
+              Array.isArray(securityData?.auditLogs) && securityData.auditLogs.length > 0
+                ? securityData.auditLogs
+                : Array.isArray(overviewData?.recentActivity)
+                  ? overviewData.recentActivity
+                  : [];
+
+            return (
+              <div className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-black text-[#101B35] tracking-tight">
+                      Administrative Audit Trail ({auditRows.length})
+                    </h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Complete chronological history of changes to services, pricing, users, legal policies, and pages.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">Timestamp</th>
+                        <th className="py-3 px-4">Action</th>
+                        <th className="py-3 px-4">Admin Email</th>
+                        <th className="py-3 px-4">Audit Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {auditRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-10 px-4 text-center text-slate-500">
+                            No administrative actions recorded yet. Any updates to Pages, Legal Policies, Services, or Notification Settings will appear here.
+                          </td>
+                        </tr>
+                      ) : (
+                        auditRows.map((log: any) => (
+                          <tr key={log.id} className="hover:bg-slate-50">
+                            <td className="py-3 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                              {new Date(log.timestamp).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                              {log.action}
+                            </td>
+                            <td className="py-3 px-4 text-[#356DFF] font-medium whitespace-nowrap">
+                              {log.adminEmail || OWNER_ADMIN_EMAIL}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 leading-relaxed">
+                              {log.details}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-
-              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4">Action</th>
-                      <th className="py-3 px-4">Admin Email</th>
-                      <th className="py-3 px-4">Audit Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(securityData?.auditLogs || overviewData?.recentActivity || []).map((log: any) => (
-                      <tr key={log.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
-                          {new Date(log.timestamp).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
-                          {log.action}
-                        </td>
-                        <td className="py-3 px-4 text-[#356DFF] font-medium whitespace-nowrap">
-                          {log.adminEmail || 'System'}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 leading-relaxed">
-                          {log.details}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* MODULE 13: SEO & META TAGS MANAGEMENT */}
           {activeTab === 'seo' && (

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PageId, InsightArticle } from './types';
 import { servicesData } from './data/servicesData';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -17,6 +17,11 @@ import { ArticleModal } from './components/ArticleModal';
 import { AuthModal } from './components/AuthModal';
 import { TimedAuthPopup } from './components/TimedAuthPopup';
 import { initVisitorSession, trackEvent, trackButtonClick, trackPageTime } from './utils/analytics';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { db } from './firebase';
+import { buildWhatsAppForwardUrl, playAlertChime, showLocalDeviceNotification } from './utils/enquiryBridge';
+import { getStaticNotificationConfig } from './data/adminFallbackData';
+import { BellRing, X } from 'lucide-react';
 
 import { HomePage } from './pages/HomePage';
 import { PricingPage } from './pages/PricingPage';
@@ -69,6 +74,65 @@ function AppContent() {
   // Auth modal state
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  const { user } = useAuth();
+  const [liveEnquiryAlert, setLiveEnquiryAlert] = useState<{
+    referenceId: string;
+    fullName: string;
+    serviceRequired: string;
+    phone?: string;
+    type: string;
+  } | null>(null);
+  const enquirySnapshotInitializedRef = useRef(false);
+  const seenEnquiryIdsRef = useRef<Set<string>>(new Set());
+
+  // Real-time phone/browser enquiry watcher for verified Owner Admin (works on Netlify & Express)
+  useEffect(() => {
+    if (!user || user.role !== 'admin') {
+      enquirySnapshotInitializedRef.current = false;
+      seenEnquiryIdsRef.current.clear();
+      return;
+    }
+
+    const q = query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(20));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!enquirySnapshotInitializedRef.current) {
+          snapshot.docs.forEach((d) => seenEnquiryIdsRef.current.add(d.id));
+          enquirySnapshotInitializedRef.current = true;
+          return;
+        }
+
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added' && !seenEnquiryIdsRef.current.has(change.doc.id)) {
+            seenEnquiryIdsRef.current.add(change.doc.id);
+            const data = change.doc.data() as any;
+            const alertItem = {
+              referenceId: String(data.referenceId || change.doc.id),
+              fullName: String(data.fullName || 'Website Visitor'),
+              serviceRequired: String(data.serviceRequired || 'Marketing Enquiry'),
+              phone: data.phone ? String(data.phone) : undefined,
+              type: String(data.type || 'contact')
+            };
+
+            setLiveEnquiryAlert(alertItem);
+            playAlertChime();
+            void showLocalDeviceNotification({
+              title: `New Website Enquiry (${alertItem.referenceId})`,
+              body: `${alertItem.fullName} · ${alertItem.serviceRequired}${alertItem.phone ? ` · ${alertItem.phone}` : ''}`,
+              url: `/#admin?tab=enquiries&open=${encodeURIComponent(alertItem.referenceId)}`,
+              tag: `enq-${alertItem.referenceId}`
+            });
+          }
+        });
+      },
+      (err) => {
+        console.warn('Enquiry live watcher skipped:', err?.message || err);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user]);
 
   // Initialize privacy-respecting visitor session on mount
   useEffect(() => {
@@ -363,6 +427,64 @@ function AppContent() {
         isModalOpen={isModalActive}
         onOpenAuth={handleOpenAuth}
       />
+
+      {/* Live Website Enquiry Alert Toast for Signed-in Owner Admin */}
+      {liveEnquiryAlert && user?.role === 'admin' && (() => {
+        const savedPhones = getStaticNotificationConfig()?.phoneNumbers || [];
+        const primaryPhone = savedPhones[0]?.number || '';
+        const waHref = primaryPhone
+          ? buildWhatsAppForwardUrl(
+              primaryPhone,
+              `New Telca Enquiry (${liveEnquiryAlert.referenceId}): ${liveEnquiryAlert.fullName} — ${liveEnquiryAlert.serviceRequired}${liveEnquiryAlert.phone ? ` | Client Phone: ${liveEnquiryAlert.phone}` : ''}`
+            )
+          : '';
+        return (
+          <div className="fixed bottom-4 right-4 z-[60] max-w-sm w-[calc(100vw-2rem)] bg-[#101B35] text-white rounded-2xl shadow-2xl border border-blue-400/30 p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-blue-300 uppercase tracking-wider">
+                <BellRing className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>New Enquiry · {liveEnquiryAlert.referenceId}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLiveEnquiryAlert(null)}
+                className="text-slate-400 hover:text-white p-0.5"
+                aria-label="Dismiss alert"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-slate-100 leading-relaxed">
+              <strong className="text-white">{liveEnquiryAlert.fullName}</strong> requested{' '}
+              <strong className="text-blue-200">{liveEnquiryAlert.serviceRequired}</strong>
+              {liveEnquiryAlert.phone ? ` (${liveEnquiryAlert.phone})` : ''}.
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = `admin?tab=enquiries&open=${encodeURIComponent(liveEnquiryAlert.referenceId)}`;
+                  setCurrentPage('admin');
+                  setLiveEnquiryAlert(null);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#356DFF] hover:bg-blue-500 text-white text-[11px] font-bold transition-colors"
+              >
+                Open Enquiry
+              </button>
+              {waHref && (
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors"
+                >
+                  Send to Phone WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

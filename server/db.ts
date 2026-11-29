@@ -118,9 +118,23 @@ export interface DbBackupRecord {
   type: 'manual' | 'automated';
 }
 
+export interface DbNotificationPhone {
+  id: string;
+  number: string;
+  label: string;
+  smsEnabled: boolean;
+  whatsappEnabled: boolean;
+  addedAt: string;
+}
+
 export interface DbNotificationConfig {
   pushEnabled: boolean;
   emailBackupEnabled: boolean;
+  smsEnabled?: boolean;
+  whatsappAlertEnabled?: boolean;
+  webhookEnabled?: boolean;
+  alertWebhookUrl?: string;
+  phoneNumbers?: DbNotificationPhone[];
   categories: {
     consultation: boolean;
     business_audit: boolean;
@@ -186,7 +200,7 @@ export interface DbNotificationDeliveryLog {
   notificationId: string;
   eventId: string;
   category: string;
-  channel: 'push' | 'email';
+  channel: 'push' | 'email' | 'sms' | 'webhook';
   target: string;
   status: 'delivered' | 'failed' | 'expired_removed' | 'skipped_unconfigured' | 'skipped_disabled';
   statusCode?: number;
@@ -1116,6 +1130,11 @@ function getInitialData(): DbSchema {
     notificationConfig: {
       pushEnabled: true,
       emailBackupEnabled: true,
+      smsEnabled: false,
+      whatsappAlertEnabled: false,
+      webhookEnabled: false,
+      alertWebhookUrl: '',
+      phoneNumbers: [],
       categories: {
         consultation: true,
         business_audit: true,
@@ -1436,6 +1455,15 @@ export function initDb(): DbSchema {
 
     if (!Array.isArray(parsed.deletedEnquiries)) {
       parsed.deletedEnquiries = [];
+      modified = true;
+    }
+
+    if (parsed.notificationConfig && !Array.isArray(parsed.notificationConfig.phoneNumbers)) {
+      parsed.notificationConfig.phoneNumbers = [];
+      parsed.notificationConfig.smsEnabled = Boolean(parsed.notificationConfig.smsEnabled);
+      parsed.notificationConfig.whatsappAlertEnabled = Boolean(parsed.notificationConfig.whatsappAlertEnabled);
+      parsed.notificationConfig.webhookEnabled = Boolean(parsed.notificationConfig.webhookEnabled);
+      parsed.notificationConfig.alertWebhookUrl = parsed.notificationConfig.alertWebhookUrl || '';
       modified = true;
     }
 

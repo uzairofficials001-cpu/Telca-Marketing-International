@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ConsultationFormState } from '../types';
 import { getSessionId, trackEvent } from '../utils/analytics';
+import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
 
 interface ConsultationModalProps {
   isOpen: boolean;
@@ -144,36 +145,29 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
     const challengesText = (form.challenges || form.message || '').trim();
 
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'consultation',
-          fullName: form.fullName.trim(),
-          businessEmail: form.businessEmail.trim(),
-          companyName: form.companyName.trim(),
-          phone: form.phone.trim(),
-          websiteUrl: form.websiteUrl.trim(),
-          country: form.country,
-          serviceRequired: form.serviceRequired,
-          budget: form.budget,
-          message: challengesText,
-          challenges: challengesText,
-          preferredDate: form.preferredDate,
-          additionalInfo: form.additionalInfo?.trim() || '',
-          sessionId: getSessionId()
-        })
+      const result = await submitWebsiteEnquiry({
+        type: 'consultation',
+        fullName: form.fullName.trim(),
+        businessEmail: form.businessEmail.trim(),
+        companyName: form.companyName.trim(),
+        phone: form.phone.trim(),
+        country: form.country,
+        serviceRequired: form.serviceRequired,
+        budget: form.budget,
+        message: challengesText,
+        challenges: challengesText,
+        preferredDate: form.preferredDate,
+        additionalInfo: form.additionalInfo?.trim() || '',
+        sessionId: getSessionId()
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit consultation request');
+      if (!result.ok) {
+        throw new Error(result.error || 'Failed to submit consultation request');
       }
 
-      const ref = data.referenceId || `TM-${Math.floor(100000 + Math.random() * 900000)}`;
-      setSubmissionRef(ref);
+      setSubmissionRef(result.referenceId);
       setSubmitted(true);
-      trackEvent('form_submitted', 'Submitted Free Consultation Request', ref);
+      trackEvent('form_submitted', 'Submitted Free Consultation Request', result.referenceId);
     } catch (err: any) {
       setServerError(err.message || 'Unable to submit request. Please check your connection and try again.');
     } finally {

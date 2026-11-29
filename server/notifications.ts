@@ -118,16 +118,61 @@ export function getSmtpConfig() {
   return { configured, host, port, secure, user, pass, from };
 }
 
+export function getTwilioConfig() {
+  const accountSid = (process.env.TWILIO_ACCOUNT_SID || '').trim();
+  const authToken = (process.env.TWILIO_AUTH_TOKEN || '').trim();
+  const fromNumber = (process.env.TWILIO_FROM_NUMBER || '').trim();
+  const whatsappFrom = (process.env.TWILIO_WHATSAPP_FROM || '').trim();
+  const smsConfigured = Boolean(accountSid && authToken && fromNumber);
+  const whatsappConfigured = Boolean(accountSid && authToken && whatsappFrom);
+  return { smsConfigured, whatsappConfigured, accountSid, authToken, fromNumber, whatsappFrom };
+}
+
+export function isSafeHttpsWebhookUrl(rawUrl: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    if (host === '::1' || host === '0.0.0.0' || host.startsWith('127.')) {
+      return false;
+    }
+    // Block RFC1918 and link-local IPv4 ranges
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      if (a === 10 || a === 127 || a === 0) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 192 && b === 168) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getNotificationSystemReadiness() {
   const db = getDb();
   const vapid = getVapidConfig();
   const smtp = getSmtpConfig();
+  const twilio = getTwilioConfig();
   const activeDevices = (db.pushSubscriptions || []).filter(s => s.isActive).length;
+  const phoneCount = (db.notificationConfig?.phoneNumbers || []).length;
+  const webhookUrl = (db.notificationConfig?.alertWebhookUrl || '').trim();
   return {
     vapidConfigured: vapid.configured,
     vapidPublicKey: vapid.configured ? vapid.publicKey : null,
     smtpConfigured: smtp.configured,
     smtpHost: smtp.host || null,
+    twilioConfigured: twilio.smsConfigured,
+    twilioWhatsappConfigured: twilio.whatsappConfigured,
+    phoneRecipientsCount: phoneCount,
+    webhookConfigured: Boolean(db.notificationConfig?.webhookEnabled && isSafeHttpsWebhookUrl(webhookUrl)),
     activeDeviceCount: activeDevices,
     unreadCount: (db.notifications || []).filter(n => !n.isRead).length
   };
@@ -177,6 +222,18 @@ export interface DispatchNotificationResult {
     status: string;
   };
   emailSummary: {
+    attempted: number;
+    delivered: number;
+    failed: number;
+    status: string;
+  };
+  smsSummary?: {
+    attempted: number;
+    delivered: number;
+    failed: number;
+    status: string;
+  };
+  webhookSummary?: {
     attempted: number;
     delivered: number;
     failed: number;
@@ -289,7 +346,9 @@ export async function dispatchAdminNotification(
       created: false,
       skippedReason: 'category_disabled',
       pushSummary: { attempted: 0, delivered: 0, failed: 0, expiredRemoved: 0, status: 'category_disabled' },
-      emailSummary: { attempted: 0, delivered: 0, failed: 0, status: 'category_disabled' }
+      emailSummary: { attempted: 0, delivered: 0, failed: 0, status: 'category_disabled' },
+      smsSummary: { attempted: 0, delivered: 0, failed: 0, status: 'category_disabled' },
+      webhookSummary: { attempted: 0, delivered: 0, failed: 0, status: 'category_disabled' }
     };
   }
 
@@ -592,6 +651,255 @@ export async function dispatchAdminNotification(
     }
   }
 
+  // 6. Phone SMS / WhatsApp Dispatch (Twilio REST API when configured)
+  const smsSummary = {
+    attempted: 0,
+    delivered: 0,
+    failed: 0,
+    status: 'not_attempted'
+  };
+
+  const twilio = getTwilioConfig();
+  const phoneTargets = (config.phoneNumbers || []).filter(p => p && p.number);
+
+  if (!config.smsEnabled && !config.whatsappAlertEnabled) {
+    smsSummary.status = 'sms_disabled';
+  } else if (phoneTargets.length === 0) {
+    smsSummary.status = 'no_phone_numbers';
+    db.notificationDeliveryLogs.unshift({
+      id: `dlog_${Date.now()}_no_phone`,
+      notificationId,
+      eventId: input.eventId,
+      category: input.category,
+      channel: 'sms',
+      target: '0 phone numbers',
+      status: 'skipped_unconfigured',
+      detail: 'No admin phone numbers saved in Mobile Push & Alert Engine.',
+      timestamp: new Date().toISOString()
+    });
+  } else if (!twilio.smsConfigured && !twilio.whatsappConfigured) {
+    smsSummary.status = 'twilio_unconfigured';
+    db.notificationDeliveryLogs.unshift({
+      id: `dlog_${Date.now()}_twilio_miss`,
+      notificationId,
+      eventId: input.eventId,
+      category: input.category,
+      channel: 'sms',
+      target: phoneTargets.map(p => p.number).join(', '),
+      status: 'skipped_unconfigured',
+      detail: 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM_NUMBER are not set on the server.',
+      timestamp: new Date().toISOString()
+    });
+  } else {
+    const authHeader = `Basic ${Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString('base64')}`;
+    const smsText = `[TELCA ${def.label.toUpperCase()}] ${record.customerName}${record.companyName ? ` (${record.companyName})` : ''} · Ref ${record.referenceId}. ${record.message}`.slice(0, 480);
+
+    for (const phone of phoneTargets) {
+      if (config.smsEnabled && phone.smsEnabled !== false && twilio.smsConfigured) {
+        smsSummary.attempted += 1;
+        try {
+          const formBody = new URLSearchParams({
+            To: phone.number,
+            From: twilio.fromNumber,
+            Body: smsText
+          });
+          const resp = await fetch(
+            `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilio.accountSid)}/Messages.json`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: authHeader,
+                'Content-Type': 'application/x-www-form-urlencoded'
+              },
+              body: formBody.toString()
+            }
+          );
+          if (resp.ok) {
+            smsSummary.delivered += 1;
+            db.notificationDeliveryLogs.unshift({
+              id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              notificationId,
+              eventId: input.eventId,
+              category: input.category,
+              channel: 'sms',
+              target: phone.number,
+              status: 'delivered',
+              statusCode: resp.status,
+              detail: `SMS dispatched to ${phone.label || phone.number}`,
+              timestamp: new Date().toISOString()
+            });
+          } else {
+            const errTxt = await resp.text().catch(() => '');
+            smsSummary.failed += 1;
+            db.notificationDeliveryLogs.unshift({
+              id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              notificationId,
+              eventId: input.eventId,
+              category: input.category,
+              channel: 'sms',
+              target: phone.number,
+              status: 'failed',
+              statusCode: resp.status,
+              detail: `Twilio SMS HTTP ${resp.status}: ${errTxt.slice(0, 140)}`,
+              timestamp: new Date().toISOString()
+            });
+          }
+        } catch (smsErr: any) {
+          smsSummary.failed += 1;
+          db.notificationDeliveryLogs.unshift({
+            id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            notificationId,
+            eventId: input.eventId,
+            category: input.category,
+            channel: 'sms',
+            target: phone.number,
+            status: 'failed',
+            detail: smsErr?.message || 'Twilio SMS request failed',
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+
+      if (config.whatsappAlertEnabled && phone.whatsappEnabled && twilio.whatsappConfigured) {
+        smsSummary.attempted += 1;
+        try {
+          const toWa = phone.number.startsWith('whatsapp:') ? phone.number : `whatsapp:${phone.number}`;
+          const fromWa = twilio.whatsappFrom.startsWith('whatsapp:') ? twilio.whatsappFrom : `whatsapp:${twilio.whatsappFrom}`;
+          const formBody = new URLSearchParams({
+            To: toWa,
+            From: fromWa,
+            Body: smsText
+          });
+          const resp = await fetch(
+            `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilio.accountSid)}/Messages.json`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: authHeader,
+                'Content-Type': 'application/x-www-form-urlencoded'
+              },
+              body: formBody.toString()
+            }
+          );
+          if (resp.ok) {
+            smsSummary.delivered += 1;
+            db.notificationDeliveryLogs.unshift({
+              id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              notificationId,
+              eventId: input.eventId,
+              category: input.category,
+              channel: 'sms',
+              target: `WhatsApp ${phone.number}`,
+              status: 'delivered',
+              statusCode: resp.status,
+              detail: `WhatsApp alert dispatched to ${phone.label || phone.number}`,
+              timestamp: new Date().toISOString()
+            });
+          } else {
+            smsSummary.failed += 1;
+          }
+        } catch {
+          smsSummary.failed += 1;
+        }
+      }
+    }
+
+    smsSummary.status = smsSummary.delivered > 0 ? (smsSummary.failed > 0 ? 'partial_delivery' : 'delivered') : 'failed';
+  }
+
+  // 7. Optional Automation Webhook (Make / Zapier / n8n / WhatsApp Cloud Relay)
+  const webhookSummary = {
+    attempted: 0,
+    delivered: 0,
+    failed: 0,
+    status: 'not_attempted'
+  };
+
+  const webhookUrl = (config.alertWebhookUrl || '').trim();
+  if (config.webhookEnabled && webhookUrl) {
+    if (!isSafeHttpsWebhookUrl(webhookUrl)) {
+      webhookSummary.status = 'blocked_unsafe_url';
+      db.notificationDeliveryLogs.unshift({
+        id: `dlog_${Date.now()}_hook_unsafe`,
+        notificationId,
+        eventId: input.eventId,
+        category: input.category,
+        channel: 'webhook',
+        target: webhookUrl.slice(0, 80),
+        status: 'failed',
+        detail: 'Webhook URL rejected: must be an external HTTPS endpoint.',
+        timestamp: new Date().toISOString()
+      });
+    } else {
+      webhookSummary.attempted = 1;
+      try {
+        const hookRes = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'telca_enquiry_alert',
+            eventId: record.eventId,
+            category: record.category,
+            categoryLabel: record.categoryLabel,
+            referenceId: record.referenceId,
+            title: record.title,
+            message: record.message,
+            customerName: record.customerName,
+            companyName: record.companyName || '',
+            metadata: record.metadata || {},
+            adminPhones: phoneTargets.map(p => ({ number: p.number, label: p.label })),
+            createdAt: record.createdAt
+          })
+        });
+        if (hookRes.ok) {
+          webhookSummary.delivered = 1;
+          webhookSummary.status = 'delivered';
+          db.notificationDeliveryLogs.unshift({
+            id: `dlog_${Date.now()}_hook_ok`,
+            notificationId,
+            eventId: input.eventId,
+            category: input.category,
+            channel: 'webhook',
+            target: webhookUrl.slice(0, 80),
+            status: 'delivered',
+            statusCode: hookRes.status,
+            detail: 'Alert payload delivered to automation webhook.',
+            timestamp: new Date().toISOString()
+          });
+        } else {
+          webhookSummary.failed = 1;
+          webhookSummary.status = 'failed';
+          db.notificationDeliveryLogs.unshift({
+            id: `dlog_${Date.now()}_hook_err`,
+            notificationId,
+            eventId: input.eventId,
+            category: input.category,
+            channel: 'webhook',
+            target: webhookUrl.slice(0, 80),
+            status: 'failed',
+            statusCode: hookRes.status,
+            detail: `Webhook responded HTTP ${hookRes.status}`,
+            timestamp: new Date().toISOString()
+          });
+        }
+      } catch (hookErr: any) {
+        webhookSummary.failed = 1;
+        webhookSummary.status = 'failed';
+        db.notificationDeliveryLogs.unshift({
+          id: `dlog_${Date.now()}_hook_fail`,
+          notificationId,
+          eventId: input.eventId,
+          category: input.category,
+          channel: 'webhook',
+          target: webhookUrl.slice(0, 80),
+          status: 'failed',
+          detail: hookErr?.message || 'Webhook delivery failed',
+          timestamp: new Date().toISOString()
+        });
+      }
+    }
+  }
+
   if (db.notificationDeliveryLogs.length > 300) {
     db.notificationDeliveryLogs = db.notificationDeliveryLogs.slice(0, 300);
   }
@@ -601,6 +909,8 @@ export async function dispatchAdminNotification(
     created: true,
     notification: record,
     pushSummary,
-    emailSummary
+    emailSummary,
+    smsSummary,
+    webhookSummary
   };
 }

@@ -63,6 +63,31 @@ service cloud.firestore {
         && data.grantedAt is timestamp;
     }
 
+    function isValidEnquiry(data) {
+      return data.keys().hasAll(['referenceId', 'type', 'fullName', 'businessEmail', 'companyName', 'serviceRequired', 'status', 'createdAt'])
+        && data.keys().hasOnly(['referenceId', 'type', 'fullName', 'businessEmail', 'companyName', 'phone', 'country', 'serviceRequired', 'summary', 'status', 'createdAt'])
+        && data.referenceId is string && data.referenceId.size() >= 4 && data.referenceId.size() <= 40 && data.referenceId.matches('^TM-[A-Za-z0-9\\-]+$')
+        && data.type in ['consultation', 'business_audit', 'plan_enquiry', 'bundle_enquiry', 'custom_bundle', 'contact']
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.businessEmail is string && data.businessEmail.size() >= 3 && data.businessEmail.size() <= 254
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('country' in data) || (data.country is string && data.country.size() <= 100))
+        && data.serviceRequired is string && data.serviceRequired.size() >= 1 && data.serviceRequired.size() <= 200
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 2000))
+        && data.status in ['new', 'contacted', 'qualified', 'proposal_sent', 'converted', 'not_interested', 'closed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminSetting(data) {
+      return data.keys().hasAll(['kind', 'updatedAt', 'updatedBy', 'payload'])
+        && data.keys().hasOnly(['kind', 'updatedAt', 'updatedBy', 'payload'])
+        && data.kind in ['notifications', 'pages', 'legal', 'audit']
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.payload is map;
+    }
+
     // 4. Users Collection (PII isolated to owner or verified Admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -114,7 +139,46 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isBootstrappedOwnerAdmin();
     }
 
-    // 6. Startup Connection Probe Doc
+    // 6. Enquiries Collection (Public lead capture create with strict schema; Admin-only read/manage)
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(enquiryId)
+        && isAdmin()
+        && isValidEnquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().referenceId == existing().referenceId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'serviceRequired']);
+
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    // 7. Admin Settings Collection (Strict Owner-Admin only for notifications, CMS, legal, audit sync)
+    match /admin_settings/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidAdminSetting(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidAdminSetting(incoming())
+        && incoming().kind == existing().kind
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // 8. Startup Connection Probe Doc
     match /test/{docId} {
       allow get: if docId == 'connection';
       allow list, write: if false;

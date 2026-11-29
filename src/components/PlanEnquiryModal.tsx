@@ -17,6 +17,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import { getSessionId, trackEvent } from '../utils/analytics';
+import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
 
 export interface PlanEnquiryPayload {
   serviceName: string;
@@ -144,41 +145,34 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: data.isBundle ? 'bundle_enquiry' : 'plan_enquiry',
-          fullName: fullName.trim(),
-          businessEmail: workEmail.trim(),
-          companyName: (businessName.trim() || 'Direct Client'),
-          phone: phone.trim(),
-          websiteUrl: websiteUrl.trim(),
-          country,
-          serviceRequired: serviceName,
-          selectedPlan: planName,
-          planPrice: priceDisplay,
-          billingType,
-          selectedBundle: data.isBundle ? serviceName : '',
-          budget,
-          message: projectDescription.trim(),
-          additionalRequirements: additionalRequirements.trim(),
-          sessionId: getSessionId()
-        })
+      const result = await submitWebsiteEnquiry({
+        type: data.isBundle ? 'bundle_enquiry' : 'plan_enquiry',
+        fullName: fullName.trim(),
+        businessEmail: workEmail.trim(),
+        companyName: businessName.trim() || 'Direct Client',
+        phone: phone.trim(),
+        country,
+        serviceRequired: serviceName,
+        selectedPlan: planName,
+        planPrice: priceDisplay,
+        billingType,
+        selectedBundle: data.isBundle ? serviceName : '',
+        budget,
+        message: projectDescription.trim(),
+        additionalRequirements: additionalRequirements.trim(),
+        sessionId: getSessionId()
       });
 
-      const responseData = await res.json();
-      if (!res.ok) {
-        throw new Error(responseData.error || 'Failed to submit proposal request');
+      if (!result.ok) {
+        throw new Error(result.error || 'Failed to submit proposal request');
       }
 
-      const refId = responseData.referenceId || `TM-${Math.floor(100000 + Math.random() * 900000)}`;
-      setSubmissionRef(refId);
+      setSubmissionRef(result.referenceId);
       setSubmitted(true);
       trackEvent(
         'form_submitted',
         `Submitted ${data.isBundle ? 'Growth Bundle' : 'Plan'} Enquiry`,
-        `${serviceName} · ${planName} (${refId})`
+        `${serviceName} · ${planName} (${result.referenceId})`
       );
     } catch (err: any) {
       setServerError(err.message || 'Network error submitting enquiry. Please try again.');

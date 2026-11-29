@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BusinessAuditFormState } from '../types';
 import { getSessionId, trackEvent } from '../utils/analytics';
+import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
 
 interface BusinessAuditModalProps {
   isOpen: boolean;
@@ -184,35 +185,28 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'business_audit',
-          fullName: form.fullName.trim(),
-          businessEmail: form.workEmail.trim(),
-          companyName: form.businessName.trim(),
-          phone: form.phone.trim(),
-          websiteUrl: form.websiteUrl.trim(),
-          country: form.country,
-          industry: form.industry,
-          marketingChannels: form.marketingChannels,
-          challenges: form.mainChallenge.trim(),
-          serviceRequired: form.servicesInterested.join(', '),
-          additionalInfo: form.additionalDetails?.trim() || '',
-          sessionId: getSessionId()
-        })
+      const result = await submitWebsiteEnquiry({
+        type: 'business_audit',
+        fullName: form.fullName.trim(),
+        businessEmail: form.workEmail.trim(),
+        companyName: form.businessName.trim(),
+        phone: form.phone.trim(),
+        country: form.country,
+        industry: form.industry,
+        marketingChannels: form.marketingChannels,
+        challenges: form.mainChallenge.trim(),
+        serviceRequired: form.servicesInterested.join(', '),
+        additionalInfo: form.additionalDetails?.trim() || '',
+        sessionId: getSessionId()
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit business audit request');
+      if (!result.ok) {
+        throw new Error(result.error || 'Failed to submit business audit request');
       }
 
-      const refId = data.referenceId || data.enquiry?.referenceId || `TM-AUD-${Math.floor(100000 + Math.random() * 900000)}`;
-      setSubmissionRef(refId);
+      setSubmissionRef(result.referenceId);
       setSubmitted(true);
-      trackEvent('form_submitted', 'Submitted Business Audit Request', refId);
+      trackEvent('form_submitted', 'Submitted Business Audit Request', result.referenceId);
     } catch (err: any) {
       setServerError(err.message || 'An error occurred while submitting. Please try again.');
     } finally {

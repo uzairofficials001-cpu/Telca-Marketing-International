@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, ShieldCheck, Send, Sparkles, AlertCircle, ArrowRight } from 'lucide-react';
 import { getSessionId, trackEvent } from '../utils/analytics';
+import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
 
 export interface SelectedServiceItem {
   id: string;
@@ -80,41 +81,34 @@ export const CustomBundleModal: React.FC<CustomBundleModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'custom_bundle',
-          fullName: fullName.trim(),
-          businessEmail: businessEmail.trim(),
-          companyName: companyName.trim(),
-          websiteUrl: websiteUrl.trim(),
-          selectedServices: selectedServices.map(s => ({
-            id: s.id,
-            name: s.name,
-            tier: s.tier,
-            price: s.price,
-            billingType: s.isOneTime ? 'one-time' : 'monthly'
-          })),
-          monthlyTotal: originalMonthlyTotal,
-          discountPercentage,
-          discountAmount: monthlyDiscountAmount,
-          finalPrice: finalMonthlyTotal,
-          oneTimeTotal,
-          businessGoals: businessGoals.trim(),
-          additionalRequirements: additionalRequirements.trim(),
-          sessionId: getSessionId()
-        })
+      const result = await submitWebsiteEnquiry({
+        type: 'custom_bundle',
+        fullName: fullName.trim(),
+        businessEmail: businessEmail.trim(),
+        companyName: companyName.trim(),
+        selectedServices: selectedServices.map(s => ({
+          id: s.id,
+          name: s.name,
+          tier: s.tier,
+          price: s.price,
+          billingType: s.isOneTime ? 'one-time' : 'monthly'
+        })),
+        monthlyTotal: originalMonthlyTotal,
+        discountPercentage,
+        discountAmount: monthlyDiscountAmount,
+        finalPrice: finalMonthlyTotal,
+        oneTimeTotal,
+        businessGoals: businessGoals.trim(),
+        additionalRequirements: additionalRequirements.trim(),
+        sessionId: getSessionId()
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit custom bundle request');
+      if (!result.ok) {
+        throw new Error(result.error || 'Failed to submit custom bundle request');
       }
-      const refId = data.referenceId || `TM-BUN-${Math.floor(100000 + Math.random() * 900000)}`;
-      setSubmissionRef(refId);
+      setSubmissionRef(result.referenceId);
       setSubmitted(true);
-      trackEvent('form_submitted', 'Submitted Custom Bundle Request', `${refId} ($${finalMonthlyTotal}/mo)`);
+      trackEvent('form_submitted', 'Submitted Custom Bundle Request', `${result.referenceId} ($${finalMonthlyTotal}/mo)`);
     } catch (err: any) {
       setServerError(err?.message || 'Unable to submit custom bundle request. Please try again.');
     } finally {

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AnimatedSection } from '../components/AnimatedSection';
 import { getSessionId, trackEvent } from '../utils/analytics';
+import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
 
 interface ContactPageProps {
   onNavigate: (page: PageId) => void;
@@ -111,20 +112,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'contact',
-          ...form,
-          sessionId: getSessionId()
-        })
+      const result = await submitWebsiteEnquiry({
+        type: 'contact',
+        ...form,
+        sessionId: getSessionId()
       });
-      const data = await res.json();
-      const refId = data.referenceId || `TM-${Math.floor(100000 + Math.random() * 900000)}`;
-      setSubmissionRef(refId);
-      trackEvent('form_submitted', 'Submitted Contact Inquiry', `${form.serviceRequired} (${refId})`);
-    } catch (err) {
+      setSubmissionRef(result.referenceId);
+      trackEvent('form_submitted', 'Submitted Contact Inquiry', `${form.serviceRequired} (${result.referenceId})`);
+    } catch {
       setSubmissionRef(`TM-${Math.floor(100000 + Math.random() * 900000)}`);
     } finally {
       setIsSubmitting(false);

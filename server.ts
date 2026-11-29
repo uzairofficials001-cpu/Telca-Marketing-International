@@ -39,7 +39,8 @@ import {
   dispatchAdminNotification,
   getNotificationCategories,
   getNotificationSystemReadiness,
-  getVapidConfig
+  getVapidConfig,
+  isSafeHttpsWebhookUrl
 } from './server/notifications';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'telca-enterprise-super-admin-jwt-secret-2025';
@@ -2096,6 +2097,50 @@ async function startServer() {
     res.json(db.pages);
   });
 
+  app.post('/api/admin/pages', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    const body = req.body || {};
+    const title = String(body.title || '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Page title is required' });
+      return;
+    }
+
+    const rawSlug = String(body.slug || title)
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (!rawSlug) {
+      res.status(400).json({ error: 'Valid page slug is required' });
+      return;
+    }
+
+    if (db.pages.some(p => p.slug.toLowerCase() === rawSlug)) {
+      res.status(409).json({ error: `A page with slug "/${rawSlug}" already exists.` });
+      return;
+    }
+
+    const newPage = {
+      id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      slug: rawSlug,
+      seoTitle: String(body.seoTitle || `${title} | Telca Marketing`).trim(),
+      seoDescription: String(body.seoDescription || '').trim(),
+      heroHeadline: String(body.heroHeadline || title).trim(),
+      heroSubheadline: String(body.heroSubheadline || '').trim(),
+      isPublished: body.isPublished !== false,
+      lastModified: new Date().toISOString()
+    };
+
+    db.pages.unshift(newPage);
+    saveDb(db);
+
+    logAudit('Page Created', req.user!.email, `Created CMS page [${newPage.title}] (/${newPage.slug})`);
+    res.status(201).json({ success: true, page: newPage });
+  });
+
   app.put('/api/admin/pages/:id', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
     const db = getDb();
     const page = db.pages.find(p => p.id === req.params.id);
@@ -2104,17 +2149,84 @@ async function startServer() {
       return;
     }
 
-    Object.assign(page, req.body, { lastModified: new Date().toISOString() });
+    const body = req.body || {};
+    if (body.title !== undefined) page.title = String(body.title).trim() || page.title;
+    if (body.slug !== undefined) {
+      const nextSlug = String(body.slug)
+        .toLowerCase()
+        .replace(/^\/+/, '')
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      if (nextSlug) page.slug = nextSlug;
+    }
+    if (body.seoTitle !== undefined) page.seoTitle = String(body.seoTitle);
+    if (body.seoDescription !== undefined) page.seoDescription = String(body.seoDescription);
+    if (body.heroHeadline !== undefined) page.heroHeadline = String(body.heroHeadline);
+    if (body.heroSubheadline !== undefined) page.heroSubheadline = String(body.heroSubheadline);
+    if (body.isPublished !== undefined) page.isPublished = Boolean(body.isPublished);
+    page.lastModified = new Date().toISOString();
     saveDb(db);
 
     logAudit('Page Content Updated', req.user!.email, `Page [${page.title}] content and SEO metadata updated`);
     res.json({ success: true, page });
   });
 
+  app.delete('/api/admin/pages/:id', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    const idx = db.pages.findIndex(p => p.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Page not found' });
+      return;
+    }
+    const [removed] = db.pages.splice(idx, 1);
+    saveDb(db);
+    logAudit('Page Deleted', req.user!.email, `Deleted CMS page [${removed.title}] (/${removed.slug})`);
+    res.json({ success: true });
+  });
+
   // Legal Pages Management
   app.get('/api/admin/legal', requireAdmin, (_req: AuthenticatedRequest, res: Response): void => {
     const db = getDb();
     res.json(db.legalPages);
+  });
+
+  app.post('/api/admin/legal', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    const body = req.body || {};
+    const title = String(body.title || '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Legal policy title is required' });
+      return;
+    }
+
+    const rawSlug = String(body.slug || title)
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (db.legalPages.some(l => l.slug.toLowerCase() === rawSlug)) {
+      res.status(409).json({ error: `A legal policy with slug "${rawSlug}" already exists.` });
+      return;
+    }
+
+    const newLegal: DbLegalPage = {
+      id: `legal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      slug: rawSlug || `policy-${Date.now()}`,
+      title,
+      category: String(body.category || 'Compliance & Governance').trim(),
+      effectiveDate: String(body.effectiveDate || new Date().toISOString().split('T')[0]).trim(),
+      lastUpdated: new Date().toISOString().split('T')[0],
+      version: String(body.version || '1.0').trim(),
+      isPublished: body.isPublished !== false,
+      requiresLegalReview: Boolean(body.requiresLegalReview),
+      content: String(body.content || '').trim()
+    };
+
+    db.legalPages.unshift(newLegal);
+    saveDb(db);
+    logAudit('Legal Policy Created', req.user!.email, `Created policy [${newLegal.title}] (v${newLegal.version})`);
+    res.status(201).json({ success: true, legalPage: newLegal });
   });
 
   app.put('/api/admin/legal/:id', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
@@ -2125,11 +2237,32 @@ async function startServer() {
       return;
     }
 
-    Object.assign(page, req.body, { lastUpdated: new Date().toISOString().split('T')[0] });
+    const body = req.body || {};
+    if (body.title !== undefined) page.title = String(body.title).trim() || page.title;
+    if (body.category !== undefined) page.category = String(body.category).trim();
+    if (body.version !== undefined) page.version = String(body.version).trim();
+    if (body.effectiveDate !== undefined) page.effectiveDate = String(body.effectiveDate).trim();
+    if (body.content !== undefined) page.content = String(body.content);
+    if (body.isPublished !== undefined) page.isPublished = Boolean(body.isPublished);
+    if (body.requiresLegalReview !== undefined) page.requiresLegalReview = Boolean(body.requiresLegalReview);
+    page.lastUpdated = new Date().toISOString().split('T')[0];
     saveDb(db);
 
     logAudit('Legal Policy Updated', req.user!.email, `Policy [${page.title}] (v${page.version}) updated`);
     res.json({ success: true, legalPage: page });
+  });
+
+  app.delete('/api/admin/legal/:id', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    const idx = db.legalPages.findIndex(l => l.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Legal policy not found' });
+      return;
+    }
+    const [removed] = db.legalPages.splice(idx, 1);
+    saveDb(db);
+    logAudit('Legal Policy Deleted', req.user!.email, `Deleted policy [${removed.title}]`);
+    res.json({ success: true });
   });
 
   // Media Library (URL registration + Local PC / Drive Upload)
@@ -3425,6 +3558,13 @@ async function startServer() {
     const config: DbNotificationConfig = {
       pushEnabled: db.notificationConfig?.pushEnabled ?? true,
       emailBackupEnabled: db.notificationConfig?.emailBackupEnabled ?? true,
+      smsEnabled: Boolean(db.notificationConfig?.smsEnabled),
+      whatsappAlertEnabled: Boolean(db.notificationConfig?.whatsappAlertEnabled),
+      webhookEnabled: Boolean(db.notificationConfig?.webhookEnabled),
+      alertWebhookUrl: db.notificationConfig?.alertWebhookUrl || '',
+      phoneNumbers: Array.isArray(db.notificationConfig?.phoneNumbers)
+        ? db.notificationConfig.phoneNumbers
+        : [],
       categories: Object.assign(
         {
           consultation: true,
@@ -3457,6 +3597,11 @@ async function startServer() {
     const existing = db.notificationConfig || {
       pushEnabled: true,
       emailBackupEnabled: true,
+      smsEnabled: false,
+      whatsappAlertEnabled: false,
+      webhookEnabled: false,
+      alertWebhookUrl: '',
+      phoneNumbers: [],
       categories: {
         consultation: true,
         business_audit: true,
@@ -3480,10 +3625,43 @@ async function startServer() {
       sanitizedRecipients.unshift(OWNER_ADMIN_EMAIL);
     }
 
+    const sanitizedWebhookUrl = typeof body.alertWebhookUrl === 'string'
+      ? body.alertWebhookUrl.trim()
+      : (existing.alertWebhookUrl || '');
+
+    if (body.webhookEnabled && sanitizedWebhookUrl && !isSafeHttpsWebhookUrl(sanitizedWebhookUrl)) {
+      res.status(400).json({ error: 'Alert Webhook URL must be a valid external HTTPS URL (private or local addresses are blocked).' });
+      return;
+    }
+
+    const sanitizedPhones = Array.isArray(body.phoneNumbers)
+      ? body.phoneNumbers
+          .map((item: any) => {
+            const rawNum = String(item?.number || '').trim();
+            const digits = rawNum.replace(/[^0-9]/g, '');
+            if (digits.length < 7 || digits.length > 16) return null;
+            const formatted = rawNum.startsWith('+') ? `+${digits}` : `+${digits}`;
+            return {
+              id: String(item?.id || `phone_${digits}`),
+              number: formatted,
+              label: String(item?.label || 'Owner Mobile').trim().slice(0, 50),
+              smsEnabled: item?.smsEnabled !== false,
+              whatsappEnabled: item?.whatsappEnabled !== false,
+              addedAt: String(item?.addedAt || new Date().toISOString())
+            };
+          })
+          .filter((p: any) => p !== null)
+      : (existing.phoneNumbers || []);
+
     db.notificationConfig = {
       ...existing,
       pushEnabled: typeof body.pushEnabled === 'boolean' ? body.pushEnabled : existing.pushEnabled,
       emailBackupEnabled: typeof body.emailBackupEnabled === 'boolean' ? body.emailBackupEnabled : existing.emailBackupEnabled,
+      smsEnabled: typeof body.smsEnabled === 'boolean' ? body.smsEnabled : Boolean(existing.smsEnabled),
+      whatsappAlertEnabled: typeof body.whatsappAlertEnabled === 'boolean' ? body.whatsappAlertEnabled : Boolean(existing.whatsappAlertEnabled),
+      webhookEnabled: typeof body.webhookEnabled === 'boolean' ? body.webhookEnabled : Boolean(existing.webhookEnabled),
+      alertWebhookUrl: sanitizedWebhookUrl,
+      phoneNumbers: sanitizedPhones as any,
       categories: {
         ...existing.categories,
         ...(body.categories && typeof body.categories === 'object' ? body.categories : {})
@@ -3497,7 +3675,11 @@ async function startServer() {
     };
     saveDb(db);
 
-    logAudit('Notification Preferences Updated', req.user!.email, 'Push, category, email backup, and recipient settings updated');
+    logAudit(
+      'Notification Preferences Updated',
+      req.user!.email,
+      `Push, category, phone (${sanitizedPhones.length}), email backup, and alert settings updated`
+    );
     res.json({
       success: true,
       notificationConfig: db.notificationConfig,

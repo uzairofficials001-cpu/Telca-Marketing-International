@@ -25,13 +25,29 @@ import {
   Share,
   PlusSquare,
   Sparkles,
-  Filter
+  Filter,
+  Phone,
+  MessageCircle,
+  Webhook
 } from 'lucide-react';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { db } from '../firebase';
 import {
   getBrowserPushCapabilities,
   getActiveServiceWorkerRegistration,
-  subscribeDeviceToPush
+  subscribeDeviceToPush,
+  detectDeviceContext
 } from '../utils/pushNotifications';
+import {
+  buildWhatsAppForwardUrl,
+  playAlertChime,
+  showLocalDeviceNotification
+} from '../utils/enquiryBridge';
+import {
+  getStaticDevices,
+  saveStaticDevices,
+  saveStaticNotificationConfig
+} from '../data/adminFallbackData';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AdminNotificationsModuleProps {
@@ -131,12 +147,90 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   const [sendingTest, setSendingTest] = useState(false);
   const [lastTestReport, setLastTestReport] = useState<any>(null);
   const [newRecipientInput, setNewRecipientInput] = useState('');
+  const [newPhoneInput, setNewPhoneInput] = useState('');
+  const [newPhoneLabel, setNewPhoneLabel] = useState('Owner Mobile / WhatsApp');
+  const [isStaticCloudMode, setIsStaticCloudMode] = useState<boolean>(
+    !token || token === 'firebase-static-session'
+  );
+
+  const loadStaticFirestoreHistory = async (cat = categoryFilter, onlyUnread = unreadOnly) => {
+    setLoadingHistory(true);
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(40))
+      );
+      const readSet: Record<string, boolean> = JSON.parse(
+        localStorage.getItem('telca_static_notif_read_v1') || '{}'
+      );
+      const localTests: any[] = JSON.parse(
+        localStorage.getItem('telca_static_notif_tests_v1') || '[]'
+      );
+
+      const mapped = snap.docs.map(d => {
+        const data = d.data() as any;
+        const typeStr = String(data.type || 'contact');
+        const mappedCat =
+          typeStr === 'custom_bundle' || typeStr === 'bundle_enquiry' || typeStr === 'plan_enquiry'
+            ? 'custom_package'
+            : typeStr === 'business_audit'
+              ? 'business_audit'
+              : typeStr === 'consultation'
+                ? 'consultation'
+                : 'contact';
+        const createdIso = data.createdAt?.toDate
+          ? data.createdAt.toDate().toISOString()
+          : new Date().toISOString();
+        const refId = String(data.referenceId || d.id);
+        return {
+          id: d.id,
+          category: mappedCat,
+          categoryLabel: (CATEGORY_META[mappedCat] || CATEGORY_META.contact).label,
+          title: `New Website Enquiry — ${data.fullName || 'Client'}`,
+          message: `${data.fullName || 'Visitor'} (${data.companyName || 'Direct'}) requested ${data.serviceRequired || 'Marketing Services'}.`,
+          customerName: data.fullName || 'Website Visitor',
+          companyName: data.companyName || '',
+          referenceId: refId,
+          relatedRecordType: 'enquiry',
+          isRead: Boolean(readSet[d.id]),
+          createdAt: createdIso,
+          metadata: {
+            email: data.businessEmail,
+            phone: data.phone || 'Not provided',
+            country: data.country || 'International',
+            service: data.serviceRequired,
+            summary: data.summary || ''
+          }
+        };
+      });
+
+      const combined = [...localTests, ...mapped];
+      const counts: Record<string, number> = {
+        all: combined.length,
+        unread: combined.filter(i => !i.isRead).length
+      };
+      for (const item of combined) {
+        counts[item.category] = (counts[item.category] || 0) + 1;
+      }
+      const filtered = combined.filter(item => {
+        if (cat !== 'all' && item.category !== cat) return false;
+        if (onlyUnread && item.isRead) return false;
+        return true;
+      });
+      setCountsByCategory(counts);
+      setHistoryItems(filtered);
+      setVerifiedOrders([]);
+    } catch {
+      setHistoryItems([]);
+      setCountsByCategory({});
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
 
   const fetchHistory = async (cat = categoryFilter, onlyUnread = unreadOnly) => {
     if (!token || token === 'firebase-static-session') {
-      setHistoryItems([]);
-      setCountsByCategory({});
-      setVerifiedOrders([]);
+      setIsStaticCloudMode(true);
+      await loadStaticFirestoreHistory(cat, onlyUnread);
       return;
     }
     setLoadingHistory(true);
@@ -147,9 +241,14 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
       );
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
+        setIsStaticCloudMode(false);
         const data = await res.json();
         setHistoryItems(data.notifications || []);
         setCountsByCategory(data.countsByCategory || {});
+      } else if (!ct.includes('application/json')) {
+        setIsStaticCloudMode(true);
+        await loadStaticFirestoreHistory(cat, onlyUnread);
+        return;
       }
       const ordersRes = await fetch('/api/admin/orders', {
         headers: { Authorization: `Bearer ${token}` }
@@ -160,20 +259,31 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
         setVerifiedOrders(ordData.orders || []);
       }
     } catch {
-      showToast('error', 'Failed loading notification history.');
+      setIsStaticCloudMode(true);
+      await loadStaticFirestoreHistory(cat, onlyUnread);
     } finally {
       setLoadingHistory(false);
     }
   };
 
   const fetchPushDiagnostics = async () => {
-    if (!token || token === 'firebase-static-session') return;
+    if (!token || token === 'firebase-static-session') {
+      setIsStaticCloudMode(true);
+      setDevices(getStaticDevices());
+      return;
+    }
     try {
       const [subRes, logsRes] = await Promise.all([
         fetch('/api/admin/push/subscriptions', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/admin/notifications/delivery-logs', { headers: { Authorization: `Bearer ${token}` } })
       ]);
-      if (subRes.ok && (subRes.headers.get('content-type') || '').includes('application/json')) {
+      const subCt = subRes.headers.get('content-type') || '';
+      if (!subCt.includes('application/json')) {
+        setIsStaticCloudMode(true);
+        setDevices(getStaticDevices());
+        return;
+      }
+      if (subRes.ok) {
         const d = await subRes.json();
         setDevices(d.devices || []);
       }
@@ -183,7 +293,8 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
         if (l.readiness) setReadiness(l.readiness);
       }
     } catch {
-      // ignore non-fatal diagnostics error
+      setIsStaticCloudMode(true);
+      setDevices(getStaticDevices());
     }
   };
 
@@ -201,6 +312,15 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   }, [categoryFilter, unreadOnly]);
 
   const handleMarkAsRead = async (id: string, isRead = true) => {
+    if (isStaticCloudMode) {
+      const readSet: Record<string, boolean> = JSON.parse(
+        localStorage.getItem('telca_static_notif_read_v1') || '{}'
+      );
+      readSet[id] = isRead;
+      localStorage.setItem('telca_static_notif_read_v1', JSON.stringify(readSet));
+      await loadStaticFirestoreHistory();
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/notifications/history/${id}/read`, {
         method: 'PUT',
@@ -220,6 +340,16 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   };
 
   const handleMarkAllRead = async () => {
+    if (isStaticCloudMode) {
+      const readSet: Record<string, boolean> = JSON.parse(
+        localStorage.getItem('telca_static_notif_read_v1') || '{}'
+      );
+      historyItems.forEach(item => { readSet[item.id] = true; });
+      localStorage.setItem('telca_static_notif_read_v1', JSON.stringify(readSet));
+      showToast('success', 'All notifications marked as read.');
+      await loadStaticFirestoreHistory();
+      return;
+    }
     try {
       const res = await fetch('/api/admin/notifications/history/read-all', {
         method: 'PUT',
@@ -236,6 +366,15 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   };
 
   const handleDeleteNotification = async (id: string) => {
+    if (isStaticCloudMode) {
+      const localTests: any[] = JSON.parse(
+        localStorage.getItem('telca_static_notif_tests_v1') || '[]'
+      ).filter((t: any) => t.id !== id);
+      localStorage.setItem('telca_static_notif_tests_v1', JSON.stringify(localTests));
+      showToast('success', 'Notification removed.');
+      await loadStaticFirestoreHistory();
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/notifications/history/${id}`, {
         method: 'DELETE',
@@ -284,24 +423,66 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   const handleEnablePushNotifications = async () => {
     setRegisteringDevice(true);
     try {
-      const vapidRes = await fetch('/api/admin/push/vapid-public-key', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const vapidData = await vapidRes.json();
+      // Check if Express VAPID endpoint is available
+      let vapidData: any = null;
+      if (token && token !== 'firebase-static-session') {
+        try {
+          const vapidRes = await fetch('/api/admin/push/vapid-public-key', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if ((vapidRes.headers.get('content-type') || '').includes('application/json')) {
+            vapidData = await vapidRes.json();
+          }
+        } catch {
+          vapidData = null;
+        }
+      }
 
-      if (!vapidData?.configured || !vapidData?.publicKey) {
-        showToast(
-          'error',
-          'VAPID push keys are not yet configured on the server (.env VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY). Add keys first to subscribe devices.'
-        );
+      if (vapidData?.configured && vapidData?.publicKey) {
+        const regResult = await subscribeDeviceToPush(token, vapidData.publicKey, customDeviceLabel);
+        setBrowserCaps(getBrowserPushCapabilities());
+        setCustomDeviceLabel('');
+        showToast('success', `Device registered for push alerts: ${regResult.deviceLabel}`);
+        await fetchPushDiagnostics();
         return;
       }
 
-      const regResult = await subscribeDeviceToPush(token, vapidData.publicKey, customDeviceLabel);
+      // Static / Live Cloud mode: request native browser/phone Notification permission + register device locally
+      if (typeof window === 'undefined' || !('Notification' in window)) {
+        throw new Error('This browser does not support Notifications. Use Chrome on Android or Safari PWA (Add to Home Screen) on iPhone.');
+      }
+
+      const perm = await Notification.requestPermission();
       setBrowserCaps(getBrowserPushCapabilities());
+      if (perm !== 'granted') {
+        throw new Error(
+          perm === 'denied'
+            ? 'Notifications are blocked in your phone browser settings. Allow notifications for this site and tap again.'
+            : 'Notification permission prompt was dismissed.'
+        );
+      }
+
+      const ctx = detectDeviceContext();
+      const deviceEntry = {
+        id: `dev_local_${Date.now()}`,
+        deviceLabel: customDeviceLabel.trim() || ctx.deviceLabel,
+        platform: ctx.platform,
+        browser: ctx.browser,
+        isStandalonePwa: ctx.isStandalonePwa,
+        createdAt: new Date().toISOString()
+      };
+      const existingDevs = getStaticDevices().filter((d: any) => d.deviceLabel !== deviceEntry.deviceLabel);
+      const nextDevs = [deviceEntry, ...existingDevs];
+      saveStaticDevices(nextDevs);
+      setDevices(nextDevs);
       setCustomDeviceLabel('');
-      showToast('success', `Device registered for push alerts: ${regResult.deviceLabel}`);
-      await fetchPushDiagnostics();
+
+      await showLocalDeviceNotification({
+        title: 'Telca Phone Alerts Enabled!',
+        body: 'You will now receive instant notifications on this device whenever a website enquiry arrives.',
+        url: '/#admin?tab=notifications'
+      });
+      showToast('success', `Phone/Device notifications enabled: ${deviceEntry.deviceLabel}`);
     } catch (err: any) {
       setBrowserCaps(getBrowserPushCapabilities());
       showToast('error', err?.message || 'Could not enable push notifications on this device.');
@@ -311,6 +492,13 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   };
 
   const handleRemoveDevice = async (deviceId: string) => {
+    if (isStaticCloudMode || deviceId.startsWith('dev_local_')) {
+      const nextDevs = getStaticDevices().filter((d: any) => d.id !== deviceId);
+      saveStaticDevices(nextDevs);
+      setDevices(nextDevs);
+      showToast('success', 'Device removed.');
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/push/subscriptions/${deviceId}`, {
         method: 'DELETE',
@@ -328,6 +516,58 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   const handleSendTestNotification = async () => {
     setSendingTest(true);
     setLastTestReport(null);
+
+    if (isStaticCloudMode) {
+      try {
+        const testRef = `TEST-${Math.floor(1000 + Math.random() * 9000)}`;
+        playAlertChime();
+        const firedLocal = await showLocalDeviceNotification({
+          title: `Test Enquiry Alert · ${testRef}`,
+          body: 'Live website enquiry notifications are active on this device!',
+          url: '/#admin?tab=notifications'
+        });
+
+        const localTests: any[] = JSON.parse(
+          localStorage.getItem('telca_static_notif_tests_v1') || '[]'
+        );
+        localTests.unshift({
+          id: `notif_test_${Date.now()}`,
+          category: 'consultation',
+          categoryLabel: 'Free Consultation',
+          title: 'Test Enquiry Alert · Telca Marketing',
+          message: `Test phone notification verified by ${ownerEmail}.`,
+          customerName: 'Test Verification',
+          companyName: 'Telca Admin',
+          referenceId: testRef,
+          relatedRecordType: 'test',
+          isRead: false,
+          isTest: true,
+          createdAt: new Date().toISOString()
+        });
+        localStorage.setItem('telca_static_notif_tests_v1', JSON.stringify(localTests.slice(0, 20)));
+
+        setLastTestReport({
+          created: true,
+          pushSummary: {
+            status: firedLocal ? 'delivered_local_phone_alert' : 'recorded_allow_browser_permission',
+            delivered: firedLocal ? 1 : 0,
+            attempted: 1
+          },
+          emailSummary: { status: 'static_cloud_mode', delivered: 0 }
+        });
+        showToast(
+          'success',
+          firedLocal
+            ? 'Test alert delivered to this device!'
+            : 'Test alert saved. Tap "Enable Notifications on This Device" above to see phone popup alerts.'
+        );
+        await fetchHistory();
+      } finally {
+        setSendingTest(false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch('/api/admin/notifications/test', {
         method: 'POST',
@@ -340,12 +580,17 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
       const data = await res.json();
       setLastTestReport(data);
       if (res.ok) {
+        await showLocalDeviceNotification({
+          title: 'Test Enquiry Alert · Telca Marketing',
+          body: `Notification system verified (${data.pushSummary?.status || 'active'}).`,
+          url: '/#admin?tab=notification-settings'
+        });
         if (data.pushSummary?.delivered > 0) {
           showToast('success', `Test push delivered to ${data.pushSummary.delivered} registered device(s)!`);
         } else {
           showToast(
             'success',
-            `Test alert recorded in Notification Center (${data.pushSummary?.status || 'check logs for VAPID/device setup'}).`
+            `Test alert recorded in Notification Center (${data.pushSummary?.status || 'check logs for setup'}).`
           );
         }
         await Promise.all([fetchHistory(), fetchPushDiagnostics()]);
@@ -358,6 +603,47 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
     } finally {
       setSendingTest(false);
     }
+  };
+
+  const handleAddPhoneNumber = () => {
+    const cleanedDigits = newPhoneInput.replace(/[^0-9]/g, '');
+    if (cleanedDigits.length < 7 || cleanedDigits.length > 16) {
+      showToast('error', 'Enter a valid phone number with country code (e.g. +923001234567)');
+      return;
+    }
+    const formatted = newPhoneInput.trim().startsWith('+')
+      ? `+${cleanedDigits}`
+      : `+${cleanedDigits}`;
+
+    const existingList = Array.isArray(notificationConfig?.phoneNumbers)
+      ? notificationConfig.phoneNumbers
+      : [];
+
+    if (existingList.some((p: any) => p.number === formatted)) {
+      showToast('error', 'This phone number is already added.');
+      return;
+    }
+
+    const updatedPhones = [
+      ...existingList,
+      {
+        id: `phone_${Date.now()}`,
+        number: formatted,
+        label: newPhoneLabel.trim() || 'Owner Mobile',
+        smsEnabled: true,
+        whatsappEnabled: true,
+        addedAt: new Date().toISOString()
+      }
+    ];
+
+    const updatedConfig = {
+      ...notificationConfig,
+      phoneNumbers: updatedPhones
+    };
+    setNotificationConfig(updatedConfig);
+    saveStaticNotificationConfig(updatedConfig);
+    setNewPhoneInput('');
+    showToast('success', `Added ${formatted}. Click "Save Notification Preferences" to sync everywhere.`);
   };
 
   // =========================================================================
@@ -554,6 +840,21 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
                         <ExternalLink className="w-3.5 h-3.5" />
                       </button>
 
+                      {Array.isArray(notificationConfig?.phoneNumbers) && notificationConfig.phoneNumbers.length > 0 && (
+                        <a
+                          href={buildWhatsAppForwardUrl(
+                            notificationConfig.phoneNumbers[0].number,
+                            `Telca Alert (${item.referenceId}): ${item.title} — ${item.message}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Send to Phone</span>
+                        </a>
+                      )}
+
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -695,16 +996,184 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
         </div>
       </div>
 
+      {/* STEP 1: ADMIN PHONE NUMBER(S) & SMS / WHATSAPP ENQUIRY ALERTS */}
+      <div className="bg-white rounded-2xl border-2 border-[#356DFF]/25 p-6 shadow-sm space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 text-[#356DFF] text-[10px] font-extrabold uppercase tracking-wider">
+              <Phone className="w-3 h-3" />
+              <span>Phone Number &amp; Instant Enquiry Alerts</span>
+            </div>
+            <h2 className="text-base font-black text-[#101B35]">
+              Add Your Phone Number for Website Enquiry Notifications
+            </h2>
+            <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+              Enter your mobile/WhatsApp number with country code below (for example <code className="px-1 py-0.5 bg-slate-100 rounded font-mono text-[11px]">+923001234567</code>). When a visitor submits any enquiry form on the website, you get instant alerts via Phone Browser Push (free), SMS/WhatsApp (via Twilio or Automation Webhook), and 1-tap WhatsApp forwarding.
+            </p>
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2.5 bg-[#356DFF] hover:bg-[#101B35] text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shrink-0 self-start lg:self-center"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Phone &amp; Alert Settings</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left: Add Phone Form & List */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="sm:col-span-5">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Phone / WhatsApp Number *
+                </label>
+                <input
+                  type="tel"
+                  value={newPhoneInput}
+                  onChange={e => setNewPhoneInput(e.target.value)}
+                  placeholder="+92 300 1234567"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#356DFF] text-xs font-mono"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Label (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={newPhoneLabel}
+                  onChange={e => setNewPhoneLabel(e.target.value)}
+                  placeholder="Owner Mobile"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#356DFF] text-xs"
+                />
+              </div>
+              <div className="sm:col-span-3 flex items-end">
+                <button
+                  type="button"
+                  onClick={handleAddPhoneNumber}
+                  className="w-full py-2.5 px-3 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Phone</span>
+                </button>
+              </div>
+            </div>
+
+            {(!notificationConfig?.phoneNumbers || notificationConfig.phoneNumbers.length === 0) ? (
+              <div className="p-4 rounded-xl bg-amber-50/70 border border-dashed border-amber-300 text-xs text-amber-900">
+                No phone numbers added yet. Type your phone number above (with <code className="font-mono">+</code> country code) and click <strong>Add Phone</strong>, then click <strong>Save Phone &amp; Alert Settings</strong>.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {notificationConfig.phoneNumbers.map((ph: any) => (
+                  <div
+                    key={ph.id}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Phone className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-mono font-extrabold text-[#101B35]">{ph.number}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{ph.label || 'Owner Mobile'}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={buildWhatsAppForwardUrl(ph.number, 'Telca Marketing Notification Test: Your phone is connected for enquiry alerts!')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        <span>Test WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const filtered = (notificationConfig.phoneNumbers || []).filter((p: any) => p.id !== ph.id);
+                          const next = { ...notificationConfig, phoneNumbers: filtered };
+                          setNotificationConfig(next);
+                          saveStaticNotificationConfig(next);
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        title="Remove phone number"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: SMS / WhatsApp / Webhook Delivery Controls */}
+          <div className="lg:col-span-5 space-y-3 bg-slate-50 rounded-xl p-4 border border-slate-200 text-xs">
+            <div className="font-extrabold text-[#101B35]">Direct Phone Alert Channels</div>
+
+            <label className="flex items-start justify-between gap-3 p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+              <div>
+                <div className="font-bold text-slate-900">SMS Alerts via Twilio</div>
+                <p className="text-[11px] text-slate-500">
+                  Sends instant SMS to saved phone numbers when backend has Twilio env vars.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(notificationConfig?.smsEnabled)}
+                onChange={e => setNotificationConfig({ ...notificationConfig, smsEnabled: e.target.checked })}
+                className="w-4 h-4 text-[#356DFF] rounded mt-0.5"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+              <div>
+                <div className="font-bold text-slate-900">WhatsApp Business / Webhook Automation</div>
+                <p className="text-[11px] text-slate-500">
+                  POST new enquiries to a Zapier, Make.com, n8n, or WhatsApp Cloud HTTPS webhook.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(notificationConfig?.webhookEnabled)}
+                onChange={e => setNotificationConfig({ ...notificationConfig, webhookEnabled: e.target.checked })}
+                className="w-4 h-4 text-[#356DFF] rounded mt-0.5"
+              />
+            </label>
+
+            {notificationConfig?.webhookEnabled && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                  <Webhook className="w-3.5 h-3.5 text-[#356DFF]" />
+                  <span>Automation HTTPS Webhook URL</span>
+                </label>
+                <input
+                  type="url"
+                  value={notificationConfig?.alertWebhookUrl || ''}
+                  onChange={e => setNotificationConfig({ ...notificationConfig, alertWebhookUrl: e.target.value })}
+                  placeholder="https://hook.eu1.make.com/..."
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Live Push Readiness & Mobile Device Registration */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="space-y-1">
             <h2 className="text-sm font-black text-[#101B35] flex items-center gap-2">
               <Radio className="w-4 h-4 text-[#356DFF]" />
-              <span>Enable Mobile &amp; Desktop Push Notifications</span>
+              <span>2. Enable Mobile &amp; Desktop Push Notifications (Free &amp; Instant)</span>
             </h2>
             <p className="text-xs text-slate-500">
-              Subscribe this device to receive real Web Push notifications for inquiries and verified purchases even when this tab is closed.
+              Tap <strong>Enable Notifications on This Device</strong> on your phone to receive live OS/tray enquiry popups automatically whenever a website enquiry arrives.
             </p>
           </div>
 
@@ -713,15 +1182,11 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
             <button
               type="button"
               onClick={handleEnablePushNotifications}
-              disabled={registeringDevice || !browserCaps.supported}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all ${
-                browserCaps.supported
-                  ? 'bg-[#356DFF] hover:bg-blue-600 text-white'
-                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
+              disabled={registeringDevice}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all bg-[#356DFF] hover:bg-blue-600 text-white"
             >
               <BellRing className="w-4 h-4" />
-              <span>{registeringDevice ? 'Registering Device...' : 'Enable Notifications on This Device'}</span>
+              <span>{registeringDevice ? 'Enabling on Device...' : 'Enable Notifications on This Device'}</span>
             </button>
             <button
               type="button"
