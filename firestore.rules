@@ -82,7 +82,27 @@ service cloud.firestore {
     function isValidAdminSetting(data) {
       return data.keys().hasAll(['kind', 'updatedAt', 'updatedBy', 'payload'])
         && data.keys().hasOnly(['kind', 'updatedAt', 'updatedBy', 'payload'])
-        && data.kind in ['notifications', 'pages', 'legal', 'audit']
+        && data.kind in [
+          'notifications',
+          'pages',
+          'legal',
+          'audit',
+          'business_emails',
+          'settings',
+          'pricing',
+          'services',
+          'bundles',
+          'seo',
+          'media',
+          'portfolio',
+          'blog',
+          'socials',
+          'social_integrations',
+          'team',
+          'recovery',
+          'backups',
+          'enquiries_trash'
+        ]
         && data.updatedAt is timestamp
         && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
         && data.payload is map;
@@ -154,7 +174,8 @@ service cloud.firestore {
         && isValidEnquiry(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().referenceId == existing().referenceId
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'serviceRequired']);
+        && incoming().type == existing().type
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'businessEmail', 'companyName', 'phone', 'country', 'serviceRequired', 'summary', 'status']);
 
       allow delete: if isValidId(enquiryId) && isAdmin();
     }

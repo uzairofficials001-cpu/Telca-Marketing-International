@@ -138,7 +138,27 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["notifications", "pages", "legal", "audit"]
+          "enum": [
+            "notifications",
+            "pages",
+            "legal",
+            "audit",
+            "business_emails",
+            "settings",
+            "pricing",
+            "services",
+            "bundles",
+            "seo",
+            "media",
+            "portfolio",
+            "blog",
+            "socials",
+            "social_integrations",
+            "team",
+            "recovery",
+            "backups",
+            "enquiries_trash"
+          ]
         },
         "updatedAt": {
           "type": "string",

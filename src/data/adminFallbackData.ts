@@ -385,3 +385,415 @@ export function saveStaticDevices(devices: any[]): void {
     // ignore
   }
 }
+
+export const DEFAULT_BUSINESS_EMAILS = [
+  {
+    id: 'bmail_1',
+    email: 'inquiries@telcamarketing.com',
+    displayName: 'General Inquiries Desk',
+    category: 'General Business Inquiries',
+    description: 'Primary public email for general questions, company announcements, and agency info.',
+    isDefault: true,
+    status: 'active',
+    verificationStatus: 'verified',
+    forwardingTo: OWNER_ADMIN_EMAIL_CONST,
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_2',
+    email: 'sales@telcamarketing.com',
+    displayName: 'Sales & New Business',
+    category: 'Sales & New Clients',
+    description: 'Direct inbox for Custom Bundle quotes, proposal discussions, and corporate retainers.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    forwardingTo: OWNER_ADMIN_EMAIL_CONST,
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_3',
+    email: 'consultations@telcamarketing.com',
+    displayName: 'Growth Strategy Consultations',
+    category: 'Free Consultation Requests',
+    description: 'Dedicated routing desk for free strategy consultation and campaign audit bookings.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    forwardingTo: OWNER_ADMIN_EMAIL_CONST,
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_4',
+    email: 'support@telcamarketing.com',
+    displayName: 'Client Success & Support',
+    category: 'Customer Support',
+    description: 'Ongoing technical and campaign support for active retainer clients.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_5',
+    email: 'billing@telcamarketing.com',
+    displayName: 'Accounts & Billing Desk',
+    category: 'Billing & Payments',
+    description: 'Invoicing, payment processing, wire transfer inquiries, and VAT reconciliation.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_6',
+    email: 'partnerships@telcamarketing.com',
+    displayName: 'Strategic Partnerships & Alliances',
+    category: 'Partnerships',
+    description: 'Agency joint ventures, ad platform vendor reps, and affiliate inquiries.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_7',
+    email: 'careers@telcamarketing.com',
+    displayName: 'Talent & Recruitment',
+    category: 'Careers & Recruitment',
+    description: 'Applications for senior performance media buyers, copywriters, and automation engineers.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_8',
+    email: 'privacy@telcamarketing.com',
+    displayName: 'Data Privacy & GDPR Officer',
+    category: 'Privacy & Data Requests',
+    description: 'Subject access requests, GDPR/CCPA data export, and privacy policy compliance.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_9',
+    email: 'legal@telcamarketing.com',
+    displayName: 'Legal & Contracts Desk',
+    category: 'Legal Inquiries',
+    description: 'Client Master Service Agreements (MSAs), NDAs, and corporate governance.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  },
+  {
+    id: 'bmail_10',
+    email: 'tech@telcamarketing.com',
+    displayName: 'Technical Infrastructure & Integrations',
+    category: 'Technical Support',
+    description: 'API tracking, Conversions API (CAPI), CRM webhooks, and automation pipelines.',
+    isDefault: false,
+    status: 'active',
+    verificationStatus: 'verified',
+    createdAt: '2025-01-01T00:00:00Z'
+  }
+];
+
+export const DEFAULT_MEDIA_LIBRARY = [
+  {
+    id: 'media_1',
+    name: 'Paid Advertising Command Center',
+    url: '/images/service_performance_ads_1793368524817.jpg',
+    category: 'service',
+    altText: 'Telca Marketing paid media performance analytics dashboard',
+    dimensions: '1920x1080',
+    fileSize: '410 KB',
+    usedIn: ['service-paid-advertising', 'pricing'],
+    uploadedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'media_2',
+    name: 'Creative & Content Production Studio',
+    url: '/images/service_creative_production_1793368525972.jpg',
+    category: 'service',
+    altText: 'Video editing, motion graphics, and graphic design workspace',
+    dimensions: '1920x1080',
+    fileSize: '385 KB',
+    usedIn: ['service-creative-production', 'work'],
+    uploadedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'media_3',
+    name: 'Social Media Management Workspace',
+    url: '/images/service_social_media_1793433660938.jpg',
+    category: 'service',
+    altText: 'Multi-channel social editorial calendar and management dashboard',
+    dimensions: '1920x1080',
+    fileSize: '440 KB',
+    usedIn: ['service-social-media', 'work'],
+    uploadedAt: '2026-10-31T01:00:00Z'
+  },
+  {
+    id: 'media_4',
+    name: 'Email Marketing & Retention Canvas',
+    url: '/images/service_email_marketing_1793433673325.jpg',
+    category: 'service',
+    altText: 'Automated email sequence workflow builder and deliverability analytics',
+    dimensions: '1920x1080',
+    fileSize: '425 KB',
+    usedIn: ['service-email-marketing', 'work'],
+    uploadedAt: '2026-10-31T01:01:00Z'
+  },
+  {
+    id: 'media_5',
+    name: 'AI & Business Automation Pipeline',
+    url: '/images/service_ai_automation_1793368525649.jpg',
+    category: 'service',
+    altText: 'Connected business workflow orchestration and CRM synchronization',
+    dimensions: '1920x1080',
+    fileSize: '495 KB',
+    usedIn: ['service-ai-automation', 'work'],
+    uploadedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'media_6',
+    name: 'Agency Global Growth Architecture',
+    url: '/images/hero_marketing_growth_1793368523521.jpg',
+    category: 'hero',
+    altText: 'Telca Marketing international performance and growth architecture board',
+    dimensions: '1920x1080',
+    fileSize: '512 KB',
+    usedIn: ['home'],
+    uploadedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'media_7',
+    name: 'Executive Case Study Dashboard',
+    url: '/images/portfolio_growth_case_study_1793433686566.jpg',
+    category: 'case_study',
+    altText: 'Multi-channel conversion funnel analytics and attribution modeling',
+    dimensions: '1920x1080',
+    fileSize: '460 KB',
+    usedIn: ['work'],
+    uploadedAt: '2026-10-31T01:01:30Z'
+  },
+  {
+    id: 'media_8',
+    name: 'Senior Marketing Architects Collaboration',
+    url: '/images/about_agency_strategy_1793433704801.jpg',
+    category: 'general',
+    altText: 'Telca Marketing senior strategists collaborating on global roadmaps',
+    dimensions: '1920x1080',
+    fileSize: '475 KB',
+    usedIn: ['about'],
+    uploadedAt: '2026-10-31T01:02:00Z'
+  }
+];
+
+export const DEFAULT_SEO_META_TAGS = DEFAULT_CMS_PAGES.map((pg, idx) => ({
+  id: `seo_${pg.slug}_${idx + 1}`,
+  pageName: pg.title,
+  routeSlug: pg.slug === 'home' ? '/' : `/#${pg.slug}`,
+  metaTitle: pg.seoTitle,
+  metaDescription: pg.seoDescription,
+  keywords:
+    pg.slug === 'home'
+      ? 'performance marketing agency, paid ads, creative production, AI automation, Telca Marketing'
+      : `telca marketing, ${pg.title.toLowerCase()}, digital growth`,
+  ogTitle: pg.seoTitle,
+  ogDescription: pg.seoDescription,
+  ogImage: '/images/hero_marketing_growth_1793368523521.jpg',
+  canonicalUrl: pg.slug === 'home' ? 'https://telcamarketing.com/' : `https://telcamarketing.com/#${pg.slug}`,
+  robots: 'index, follow',
+  structuredDataType: pg.slug === 'home' ? 'ProfessionalService' : 'WebPage',
+  isActive: true,
+  updatedAt: '2026-10-25T12:00:00Z'
+}));
+
+export const DEFAULT_SOCIAL_CHANNELS = [
+  {
+    id: 'soc_linkedin',
+    platform: 'linkedin',
+    name: 'LinkedIn',
+    url: 'https://linkedin.com/company/telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 1,
+    clickCount: 142,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_x',
+    platform: 'x',
+    name: 'X (Twitter)',
+    url: 'https://x.com/telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 2,
+    clickCount: 98,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_instagram',
+    platform: 'instagram',
+    name: 'Instagram',
+    url: 'https://instagram.com/telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 3,
+    clickCount: 215,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_facebook',
+    platform: 'facebook',
+    name: 'Facebook',
+    url: 'https://facebook.com/telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 4,
+    clickCount: 86,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_youtube',
+    platform: 'youtube',
+    name: 'YouTube',
+    url: 'https://youtube.com/@telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 5,
+    clickCount: 64,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_tiktok',
+    platform: 'tiktok',
+    name: 'TikTok',
+    url: 'https://tiktok.com/@telcamarketing',
+    handle: '@telcamarketing',
+    isActive: true,
+    order: 6,
+    clickCount: 178,
+    updatedAt: '2026-10-25T12:00:00Z'
+  }
+];
+
+export const DEFAULT_SOCIAL_INTEGRATIONS = [
+  {
+    platformId: 'facebook',
+    platformName: 'Facebook',
+    publicProfileUrl: 'https://facebook.com/telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['pages_show_list', 'pages_read_engagement', 'ads_management'],
+    statusMessage: 'Configure Facebook App ID & App Secret on backend or save your public profile URL.'
+  },
+  {
+    platformId: 'instagram',
+    platformName: 'Instagram',
+    publicProfileUrl: 'https://instagram.com/telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['instagram_basic', 'instagram_manage_insights'],
+    statusMessage: 'Connect via Meta Business Suite app with Instagram Graph API permissions.'
+  },
+  {
+    platformId: 'linkedin',
+    platformName: 'LinkedIn',
+    publicProfileUrl: 'https://linkedin.com/company/telca-marketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['r_organization_social', 'rw_organization_admin', 'r_ads'],
+    statusMessage: 'Requires LinkedIn Developer App with Community Management API product enabled.'
+  },
+  {
+    platformId: 'youtube',
+    platformName: 'YouTube',
+    publicProfileUrl: 'https://youtube.com/@telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['youtube.readonly', 'yt-analytics.readonly'],
+    statusMessage: 'Requires Google Cloud Console OAuth 2.0 Client credentials with YouTube Data API v3.'
+  },
+  {
+    platformId: 'tiktok',
+    platformName: 'TikTok',
+    publicProfileUrl: 'https://tiktok.com/@telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['user.info.basic', 'video.list'],
+    statusMessage: 'Requires TikTok for Developers App approval and Client Key.'
+  },
+  {
+    platformId: 'x',
+    platformName: 'X (Twitter)',
+    publicProfileUrl: 'https://x.com/telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['tweet.read', 'users.read', 'offline.access'],
+    statusMessage: 'Requires X Developer Portal App with OAuth 2.0 User Context authorization.'
+  },
+  {
+    platformId: 'pinterest',
+    platformName: 'Pinterest',
+    publicProfileUrl: 'https://pinterest.com/telcamarketing',
+    isConnected: false,
+    connectionStatus: 'requires_credentials',
+    scopes: ['boards:read', 'pins:read', 'user_accounts:read'],
+    statusMessage: 'Requires Pinterest Business App credentials and Access Token.'
+  }
+];
+
+export const DEFAULT_TEAM_MEMBERS = [
+  {
+    id: 'tm_1',
+    fullName: 'Agency Owner & Super Admin',
+    email: OWNER_ADMIN_EMAIL_CONST,
+    role: 'owner',
+    status: 'active',
+    invitedAt: '2025-01-01T00:00:00Z',
+    lastActive: new Date().toISOString()
+  }
+];
+
+export const DEFAULT_SITE_SETTINGS = {
+  agencyName: 'Telca Marketing',
+  tagline: 'Turning Marketing Into Measurable Growth.',
+  mission:
+    'We help businesses attract the right audience, generate quality leads, increase sales and improve marketing operations through strategic advertising, creative content and intelligent automation.',
+  contactEmail: 'inquiries@telcamarketing.com',
+  phone: '+1 (800) 555-TELCA',
+  address: 'International Growth Desks: New York · London · Dubai · Sydney',
+  announcementBanner: {
+    enabled: true,
+    text: 'Now accepting Q4 performance audits for US, UK & UAE enterprises.',
+    linkText: 'Explore Growth Bundles',
+    linkUrl: '#pricing'
+  },
+  maintenanceMode: false
+};
+
+export function getStaticStoreValue<T>(storageKey: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(`telca_static_${storageKey}_v1`);
+    if (raw) {
+      return JSON.parse(raw) as T;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return fallback;
+}
+
+export function saveStaticStoreValue<T>(storageKey: string, value: T): void {
+  try {
+    localStorage.setItem(`telca_static_${storageKey}_v1`, JSON.stringify(value));
+  } catch {
+    // ignore storage write error
+  }
+}
+

@@ -144,8 +144,29 @@ export async function submitWebsiteEnquiry(
   };
 }
 
+export type AdminSettingKind =
+  | 'notifications'
+  | 'pages'
+  | 'legal'
+  | 'audit'
+  | 'business_emails'
+  | 'settings'
+  | 'pricing'
+  | 'services'
+  | 'bundles'
+  | 'seo'
+  | 'media'
+  | 'portfolio'
+  | 'blog'
+  | 'socials'
+  | 'social_integrations'
+  | 'team'
+  | 'recovery'
+  | 'backups'
+  | 'enquiries_trash';
+
 export async function syncAdminSettingToFirestore(
-  kind: 'notifications' | 'pages' | 'legal' | 'audit',
+  kind: AdminSettingKind,
   updatedBy: string,
   payload: Record<string, any>
 ): Promise<boolean> {
@@ -153,7 +174,7 @@ export async function syncAdminSettingToFirestore(
     await setDoc(doc(db, 'admin_settings', kind), {
       kind,
       updatedAt: serverTimestamp(),
-      updatedBy: String(updatedBy).trim().slice(0, 254),
+      updatedBy: String(updatedBy || 'uzairofficials001@gmail.com').trim().slice(0, 254),
       payload
     });
     return true;
@@ -164,7 +185,7 @@ export async function syncAdminSettingToFirestore(
 }
 
 export async function loadAdminSettingFromFirestore<T = any>(
-  kind: 'notifications' | 'pages' | 'legal' | 'audit'
+  kind: AdminSettingKind
 ): Promise<T | null> {
   try {
     const snap = await getDoc(doc(db, 'admin_settings', kind));
@@ -176,6 +197,50 @@ export async function loadAdminSettingFromFirestore<T = any>(
     console.warn(`Firestore admin_settings/${kind} read skipped:`, err);
   }
   return null;
+}
+
+export async function updateCloudEnquiry(
+  enquiryId: string,
+  patch: {
+    fullName?: string;
+    businessEmail?: string;
+    companyName?: string;
+    phone?: string;
+    country?: string;
+    serviceRequired?: string;
+    summary?: string;
+    status?: string;
+  }
+): Promise<boolean> {
+  try {
+    const { updateDoc } = await import('firebase/firestore');
+    const cleanPatch: Record<string, any> = {};
+    if (patch.fullName !== undefined) cleanPatch.fullName = String(patch.fullName).trim().slice(0, 120);
+    if (patch.businessEmail !== undefined) cleanPatch.businessEmail = String(patch.businessEmail).trim().slice(0, 254);
+    if (patch.companyName !== undefined) cleanPatch.companyName = String(patch.companyName).trim().slice(0, 160) || 'Direct Client';
+    if (patch.phone !== undefined) cleanPatch.phone = String(patch.phone).trim().slice(0, 40);
+    if (patch.country !== undefined) cleanPatch.country = String(patch.country).trim().slice(0, 100);
+    if (patch.serviceRequired !== undefined) cleanPatch.serviceRequired = String(patch.serviceRequired).trim().slice(0, 200);
+    if (patch.summary !== undefined) cleanPatch.summary = String(patch.summary).trim().slice(0, 2000);
+    if (patch.status !== undefined) cleanPatch.status = patch.status;
+    if (Object.keys(cleanPatch).length === 0) return true;
+    await updateDoc(doc(db, 'enquiries', enquiryId), cleanPatch);
+    return true;
+  } catch (err) {
+    console.warn('Firestore enquiry update skipped:', err);
+    return false;
+  }
+}
+
+export async function deleteCloudEnquiry(enquiryId: string): Promise<boolean> {
+  try {
+    const { deleteDoc } = await import('firebase/firestore');
+    await deleteDoc(doc(db, 'enquiries', enquiryId));
+    return true;
+  } catch (err) {
+    console.warn('Firestore enquiry delete skipped:', err);
+    return false;
+  }
 }
 
 export function playAlertChime() {

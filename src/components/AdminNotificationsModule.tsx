@@ -513,55 +513,59 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
     }
   };
 
+  const runStaticTestAlert = async () => {
+    const testRef = `TEST-${Math.floor(1000 + Math.random() * 9000)}`;
+    playAlertChime();
+    const firedLocal = await showLocalDeviceNotification({
+      title: `Test Enquiry Alert · ${testRef}`,
+      body: 'Live website enquiry notifications are active on this device!',
+      url: '/#admin?tab=notifications'
+    });
+
+    const localTests: any[] = JSON.parse(
+      localStorage.getItem('telca_static_notif_tests_v1') || '[]'
+    );
+    localTests.unshift({
+      id: `notif_test_${Date.now()}`,
+      category: 'consultation',
+      categoryLabel: 'Free Consultation',
+      title: 'Test Enquiry Alert · Telca Marketing',
+      message: `Test phone notification verified by ${ownerEmail}.`,
+      customerName: 'Test Verification',
+      companyName: 'Telca Admin',
+      referenceId: testRef,
+      relatedRecordType: 'test',
+      isRead: false,
+      isTest: true,
+      createdAt: new Date().toISOString()
+    });
+    localStorage.setItem('telca_static_notif_tests_v1', JSON.stringify(localTests.slice(0, 20)));
+
+    setLastTestReport({
+      created: true,
+      pushSummary: {
+        status: firedLocal ? 'delivered_local_phone_alert' : 'recorded_allow_browser_permission',
+        delivered: firedLocal ? 1 : 0,
+        attempted: 1
+      },
+      emailSummary: { status: 'static_cloud_mode', delivered: 0 }
+    });
+    showToast(
+      'success',
+      firedLocal
+        ? 'Test alert delivered to this device!'
+        : 'Test alert saved. Tap "Enable Notifications on This Device" above to see phone popup alerts.'
+    );
+    await fetchHistory();
+  };
+
   const handleSendTestNotification = async () => {
     setSendingTest(true);
     setLastTestReport(null);
 
-    if (isStaticCloudMode) {
+    if (isStaticCloudMode || !token || token === 'firebase-static-session') {
       try {
-        const testRef = `TEST-${Math.floor(1000 + Math.random() * 9000)}`;
-        playAlertChime();
-        const firedLocal = await showLocalDeviceNotification({
-          title: `Test Enquiry Alert · ${testRef}`,
-          body: 'Live website enquiry notifications are active on this device!',
-          url: '/#admin?tab=notifications'
-        });
-
-        const localTests: any[] = JSON.parse(
-          localStorage.getItem('telca_static_notif_tests_v1') || '[]'
-        );
-        localTests.unshift({
-          id: `notif_test_${Date.now()}`,
-          category: 'consultation',
-          categoryLabel: 'Free Consultation',
-          title: 'Test Enquiry Alert · Telca Marketing',
-          message: `Test phone notification verified by ${ownerEmail}.`,
-          customerName: 'Test Verification',
-          companyName: 'Telca Admin',
-          referenceId: testRef,
-          relatedRecordType: 'test',
-          isRead: false,
-          isTest: true,
-          createdAt: new Date().toISOString()
-        });
-        localStorage.setItem('telca_static_notif_tests_v1', JSON.stringify(localTests.slice(0, 20)));
-
-        setLastTestReport({
-          created: true,
-          pushSummary: {
-            status: firedLocal ? 'delivered_local_phone_alert' : 'recorded_allow_browser_permission',
-            delivered: firedLocal ? 1 : 0,
-            attempted: 1
-          },
-          emailSummary: { status: 'static_cloud_mode', delivered: 0 }
-        });
-        showToast(
-          'success',
-          firedLocal
-            ? 'Test alert delivered to this device!'
-            : 'Test alert saved. Tap "Enable Notifications on This Device" above to see phone popup alerts.'
-        );
-        await fetchHistory();
+        await runStaticTestAlert();
       } finally {
         setSendingTest(false);
       }
@@ -577,6 +581,12 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
         },
         body: JSON.stringify({ category: 'consultation' })
       });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        setIsStaticCloudMode(true);
+        await runStaticTestAlert();
+        return;
+      }
       const data = await res.json();
       setLastTestReport(data);
       if (res.ok) {
@@ -599,7 +609,8 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
         showToast('error', data.error || 'Test notification dispatch failed.');
       }
     } catch {
-      showToast('error', 'Network error dispatching test notification.');
+      setIsStaticCloudMode(true);
+      await runStaticTestAlert();
     } finally {
       setSendingTest(false);
     }
