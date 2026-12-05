@@ -23,7 +23,7 @@ const MASCOT_LOCAL_PATH = '/assets/aistudio/Telca_Marketing_Robot_Mascot_98e1d05
 const BOTPRESS_SHADOW_LEFT_CSS = `
   .bpFabWrapper {
     display: none !important;
-    left: 24px !important;
+    left: 20px !important;
     right: auto !important;
   }
   .bpWebchat,
@@ -32,44 +32,40 @@ const BOTPRESS_SHADOW_LEFT_CSS = `
     left: 0 !important;
     right: auto !important;
     transform-origin: bottom left !important;
-    border: 1px solid rgba(53, 109, 255, 0.22) !important;
-    box-shadow: 0 24px 60px -12px rgba(16, 27, 53, 0.32), 0 0 0 1px rgba(56, 189, 248, 0.14) !important;
+    border: 1px solid rgba(53, 109, 255, 0.2) !important;
+    box-shadow: 0 22px 54px -12px rgba(16, 27, 53, 0.3), 0 0 0 1px rgba(56, 189, 248, 0.12) !important;
   }
   @media (min-width: 768px) {
     .bpWebchat,
     .bpCustomToggleWebchat,
     .bpFABWebchat {
+      width: 350px !important;
       left: 24px !important;
       right: auto !important;
-      bottom: 108px !important;
-      max-height: min(630px, calc(100vh - 132px)) !important;
-      height: min(630px, calc(100vh - 132px)) !important;
+      bottom: 88px !important;
+      max-height: min(520px, calc(100vh - 112px)) !important;
+      height: min(520px, calc(100vh - 112px)) !important;
       transform-origin: bottom left !important;
     }
     .bpWebchat.bpWebchatExpanded {
+      width: min(560px, calc(100vw - 48px)) !important;
       left: 24px !important;
       right: auto !important;
-      bottom: 108px !important;
-      height: min(760px, calc(100vh - 132px)) !important;
+      bottom: 88px !important;
+      height: min(640px, calc(100vh - 112px)) !important;
+      max-height: none !important;
     }
   }
   .bpMessagePreview {
-    left: 24px !important;
-    right: auto !important;
-  }
-  @media (max-width: 480px) {
-    .bpMessagePreview {
-      left: 8px !important;
-      right: auto !important;
-    }
+    display: none !important;
   }
   .bpWebchat[data-open="true"] {
-    animation: telcaDrawerSlideIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: telcaDrawerSlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
   @keyframes telcaDrawerSlideIn {
     0% {
       opacity: 0;
-      transform: translate3d(0, 14px, 0) scale(0.95);
+      transform: translate3d(0, 10px, 0) scale(0.97);
     }
     100% {
       opacity: 1;
@@ -91,11 +87,14 @@ function injectLeftStylesIntoShadowTrees(onOpenStateDetected: (open: boolean) =>
       elements.forEach((el) => {
         if (el instanceof HTMLElement && el.shadowRoot) {
           const shadow = el.shadowRoot;
-          if (!shadow.getElementById(SHADOW_STYLE_ID)) {
-            const styleEl = document.createElement('style');
+          let styleEl = shadow.getElementById(SHADOW_STYLE_ID) as HTMLStyleElement | null;
+          if (!styleEl) {
+            styleEl = document.createElement('style');
             styleEl.id = SHADOW_STYLE_ID;
-            styleEl.textContent = BOTPRESS_SHADOW_LEFT_CSS;
             shadow.appendChild(styleEl);
+          }
+          if (styleEl.textContent !== BOTPRESS_SHADOW_LEFT_CSS) {
+            styleEl.textContent = BOTPRESS_SHADOW_LEFT_CSS;
           }
 
           const webchatEl = shadow.querySelector('[data-name="webchat"]');
@@ -110,11 +109,14 @@ function injectLeftStylesIntoShadowTrees(onOpenStateDetected: (open: boolean) =>
 
     if (container instanceof HTMLElement && container.shadowRoot) {
       const shadow = container.shadowRoot;
-      if (!shadow.getElementById(SHADOW_STYLE_ID)) {
-        const styleEl = document.createElement('style');
+      let styleEl = shadow.getElementById(SHADOW_STYLE_ID) as HTMLStyleElement | null;
+      if (!styleEl) {
+        styleEl = document.createElement('style');
         styleEl.id = SHADOW_STYLE_ID;
-        styleEl.textContent = BOTPRESS_SHADOW_LEFT_CSS;
         shadow.appendChild(styleEl);
+      }
+      if (styleEl.textContent !== BOTPRESS_SHADOW_LEFT_CSS) {
+        styleEl.textContent = BOTPRESS_SHADOW_LEFT_CSS;
       }
     }
 
@@ -125,25 +127,9 @@ function injectLeftStylesIntoShadowTrees(onOpenStateDetected: (open: boolean) =>
 export const BotpressChatbotLauncher: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const [showGreeting, setShowGreeting] = useState(false);
   const [greetingDismissed, setGreetingDismissed] = useState(false);
   const [imgError, setImgError] = useState(false);
   const configuredRef = useRef(false);
-
-  // Brief friendly peek after initial page settle without cluttering first paint
-  useEffect(() => {
-    const showTimer = window.setTimeout(() => {
-      setShowGreeting(true);
-    }, 2800);
-    const autoHideTimer = window.setTimeout(() => {
-      setShowGreeting(false);
-    }, 10500);
-
-    return () => {
-      window.clearTimeout(showTimer);
-      window.clearTimeout(autoHideTimer);
-    };
-  }, []);
 
   useEffect(() => {
     const mascotAbsoluteUrl =
@@ -157,15 +143,23 @@ export const BotpressChatbotLauncher: React.FC = () => {
 
       const currentToggleId = bp.configuration?.toggleChatId;
       const currentAvatar = bp.configuration?.botAvatar;
-      if (!configuredRef.current || currentToggleId !== LAUNCHER_ELEMENT_ID || currentAvatar !== mascotAbsoluteUrl) {
+      const currentProactive = bp.configuration?.proactiveMessageEnabled;
+      if (
+        !configuredRef.current ||
+        currentToggleId !== LAUNCHER_ELEMENT_ID ||
+        currentAvatar !== mascotAbsoluteUrl ||
+        currentProactive !== false
+      ) {
         bp.config({
           configuration: {
             toggleChatId: LAUNCHER_ELEMENT_ID,
             botAvatar: mascotAbsoluteUrl,
             fabImage: mascotAbsoluteUrl,
+            proactiveMessageEnabled: false,
             additionalStylesheet: BOTPRESS_SHADOW_LEFT_CSS
           }
         });
+        bp.hideMessagePreview?.();
         configuredRef.current = true;
       }
       return true;
@@ -271,8 +265,7 @@ export const BotpressChatbotLauncher: React.FC = () => {
   };
 
   const handleCalloutOpen = () => {
-    setGreetingDismissed(true);
-    setShowGreeting(false);
+    setIsHovered(false);
     if (window.botpress?.open) {
       window.botpress.open();
       setIsOpen(true);
@@ -281,28 +274,29 @@ export const BotpressChatbotLauncher: React.FC = () => {
     }
   };
 
-  const calloutVisible = !isOpen && !greetingDismissed && (isHovered || showGreeting);
+  // Only show the greeting box on cursor hover (never auto-popup on its own)
+  const calloutVisible = !isOpen && !greetingDismissed && isHovered;
 
   return (
     <div
-      className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[9998] flex items-center gap-3 pointer-events-none select-none"
+      className="fixed bottom-4 left-4 sm:bottom-5 sm:left-6 z-[9998] flex items-center gap-2.5 pointer-events-none select-none"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Left-Side Floating Animated Mascot Launcher */}
+      {/* Compact Left-Side Floating Animated Mascot Launcher */}
       <div className="relative pointer-events-auto animate-telca-bot-float">
-        {/* Ambient expanding pulse halo (compositor transform + opacity only) */}
+        {/* Ambient expanding halo (compositor transform + opacity only) */}
         {!isOpen && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-[#356DFF]/45 to-[#38BDF8]/40 animate-telca-bot-ripple"
+            className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-tr from-[#356DFF]/35 to-[#38BDF8]/30 animate-telca-bot-ripple"
           />
         )}
 
-        {/* Rotating gradient aura ring */}
+        {/* Slow rotating gradient aura ring */}
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute -inset-[3px] rounded-full bg-gradient-to-tr from-[#101B35] via-[#356DFF] to-[#38BDF8] transition-opacity duration-200 animate-telca-bot-orbit ${
+          className={`pointer-events-none absolute -inset-[2.5px] rounded-full bg-gradient-to-tr from-[#101B35] via-[#356DFF] to-[#38BDF8] transition-opacity duration-300 animate-telca-bot-orbit ${
             isOpen ? 'opacity-80' : 'opacity-95'
           }`}
         />
@@ -313,11 +307,11 @@ export const BotpressChatbotLauncher: React.FC = () => {
           onClick={handleFallbackToggle}
           aria-label={isOpen ? 'Close Telca Marketing chat assistant' : 'Open Telca Marketing chat assistant'}
           aria-expanded={isOpen}
-          className="group relative flex h-[60px] w-[60px] sm:h-[68px] sm:w-[68px] items-center justify-center rounded-full bg-white p-[3px] shadow-[0_14px_34px_-6px_rgba(16,27,53,0.42)] ring-2 ring-white/90 transition-transform duration-200 ease-out hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#356DFF]/50 cursor-pointer overflow-hidden"
+          className="group relative flex h-[48px] w-[48px] sm:h-[54px] sm:w-[54px] items-center justify-center rounded-full bg-white p-[2.5px] shadow-[0_12px_28px_-6px_rgba(16,27,53,0.4)] ring-2 ring-white/90 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#356DFF]/50 cursor-pointer overflow-hidden"
         >
           {isOpen ? (
-            <div className="flex h-full w-full items-center justify-center rounded-full bg-[#101B35] text-white transition-transform duration-200 group-hover:rotate-90">
-              <X className="h-6 w-6 stroke-[2.25]" />
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-[#101B35] text-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90">
+              <X className="h-5 w-5 stroke-[2.25]" />
             </div>
           ) : (
             <div className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-to-b from-[#F6F9FF] to-[#EAF1FF] overflow-hidden">
@@ -327,11 +321,11 @@ export const BotpressChatbotLauncher: React.FC = () => {
                   alt="Telca Marketing Chat Assistant"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
-                  className="h-[94%] w-[94%] object-contain animate-telca-bot-wave transition-transform duration-200 group-hover:scale-105"
+                  className="h-[92%] w-[92%] object-contain animate-telca-bot-wave transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center rounded-full bg-[#101B35] text-white">
-                  <MessageSquare className="h-6 w-6 text-[#38BDF8]" />
+                  <MessageSquare className="h-5 w-5 text-[#38BDF8]" />
                 </div>
               )}
             </div>
@@ -339,7 +333,7 @@ export const BotpressChatbotLauncher: React.FC = () => {
         </button>
       </div>
 
-      {/* Interactive Greeting Callout on Right Edge of Left-Anchored Mascot */}
+      {/* Hover-Only Greeting Callout on Right Edge of Left-Anchored Mascot */}
       {calloutVisible && (
         <div
           role="button"
@@ -351,14 +345,14 @@ export const BotpressChatbotLauncher: React.FC = () => {
               handleCalloutOpen();
             }
           }}
-          className="pointer-events-auto hidden sm:flex items-center gap-3 rounded-2xl bg-white/95 backdrop-blur-md px-4 py-2.5 shadow-[0_14px_34px_-8px_rgba(16,27,53,0.22)] border border-[#E2E8F4] cursor-pointer animate-telca-bot-callout hover:border-[#356DFF]/40 transition-colors max-w-[235px]"
+          className="pointer-events-auto hidden sm:flex items-center gap-2.5 rounded-xl bg-white/95 backdrop-blur-md px-3.5 py-2 shadow-[0_12px_30px_-8px_rgba(16,27,53,0.2)] border border-[#E2E8F4] cursor-pointer animate-telca-bot-callout hover:border-[#356DFF]/40 transition-colors max-w-[215px]"
         >
           <div className="min-w-0">
-            <p className="text-xs font-bold text-[#101B35] leading-snug whitespace-nowrap">
+            <p className="text-[11px] font-bold text-[#101B35] leading-snug whitespace-nowrap">
               Chat with Telca Guide
             </p>
-            <p className="text-[11px] text-slate-500 leading-snug truncate">
-              Ask about ads, creative &amp; AI
+            <p className="text-[10px] text-slate-500 leading-snug truncate">
+              Click to start a conversation
             </p>
           </div>
           <button
@@ -367,11 +361,10 @@ export const BotpressChatbotLauncher: React.FC = () => {
             onClick={(e) => {
               e.stopPropagation();
               setGreetingDismissed(true);
-              setShowGreeting(false);
             }}
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors shrink-0"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3 w-3" />
           </button>
         </div>
       )}
