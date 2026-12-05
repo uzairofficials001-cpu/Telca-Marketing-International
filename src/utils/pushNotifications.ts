@@ -91,6 +91,82 @@ export function getBrowserPushCapabilities() {
   };
 }
 
+let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+
+function isRedirectedOrInvalidSwResponse(res: Response): boolean {
+  if (
+    res.type === 'opaqueredirect' ||
+    res.redirected ||
+    (res.status >= 300 && res.status < 400) ||
+    !res.ok
+  ) {
+    return true;
+  }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  return !contentType.includes('javascript') && !contentType.includes('ecmascript');
+}
+
+export function registerAppServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return Promise.resolve(null);
+  }
+  if (swRegistrationPromise) {
+    return swRegistrationPromise;
+  }
+
+  swRegistrationPromise = (async () => {
+    const swUrl = import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js';
+
+    try {
+      const existing = await navigator.serviceWorker.getRegistration('/');
+      if (existing) {
+        return existing;
+      }
+
+      const sameOriginProbe = await fetch(swUrl, {
+        method: 'GET',
+        credentials: 'same-origin',
+        redirect: 'manual',
+        cache: 'no-store'
+      });
+
+      if (isRedirectedOrInvalidSwResponse(sameOriginProbe)) {
+        return null;
+      }
+
+      // Embedded cross-site preview iframes (e.g. *.run.app) often omit unpartitioned cookies
+      // during Service Worker script fetches, causing auth proxy redirects disallowed by browsers.
+      let isEmbeddedFrame = false;
+      try {
+        isEmbeddedFrame = window.self !== window.top;
+      } catch {
+        isEmbeddedFrame = true;
+      }
+
+      if (isEmbeddedFrame) {
+        const uncredentialedProbe = await fetch(swUrl, {
+          method: 'GET',
+          credentials: 'omit',
+          redirect: 'manual',
+          cache: 'no-store'
+        });
+        if (isRedirectedOrInvalidSwResponse(uncredentialedProbe)) {
+          return null;
+        }
+      }
+
+      return await navigator.serviceWorker.register(swUrl, {
+        scope: '/',
+        type: import.meta.env.DEV ? 'module' : 'classic'
+      });
+    } catch {
+      return null;
+    }
+  })();
+
+  return swRegistrationPromise;
+}
+
 export async function getActiveServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
@@ -101,7 +177,10 @@ export async function getActiveServiceWorkerRegistration(): Promise<ServiceWorke
     if (existing) {
       return await navigator.serviceWorker.ready;
     }
-    // Wait briefly for VitePWA auto-registration
+    const registered = await registerAppServiceWorker();
+    if (!registered) {
+      return null;
+    }
     const readyPromise = navigator.serviceWorker.ready;
     const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
     return await Promise.race([readyPromise, timeoutPromise]);

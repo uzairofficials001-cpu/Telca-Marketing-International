@@ -22,6 +22,7 @@ import { db } from './firebase';
 import { buildWhatsAppForwardUrl, playAlertChime, showLocalDeviceNotification } from './utils/enquiryBridge';
 import { getStaticNotificationConfig } from './data/adminFallbackData';
 import { BellRing, X } from 'lucide-react';
+import { BotpressChatbotLauncher } from './components/BotpressChatbotLauncher';
 
 import { HomePage } from './pages/HomePage';
 import { PricingPage } from './pages/PricingPage';
@@ -420,6 +421,9 @@ function AppContent() {
 
       {/* Privacy Consent Banner */}
       <PrivacyConsentBanner onOpenPrivacy={() => setLegalModalType('privacy')} />
+
+      {/* Animated Left-Side Botpress Mascot Chatbot Launcher */}
+      <BotpressChatbotLauncher />
 
       {/* Timed Non-intrusive Visitor Community Popup (45 seconds) */}
       <TimedAuthPopup

@@ -1,6 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import bcrypt from 'bcryptjs';
@@ -4084,14 +4085,20 @@ async function startServer() {
   // 4. VITE MIDDLEWARE (DEV MODE) & STATIC ASSETS
   // -------------------------------------------------------------------------
 
+  const httpServer = http.createServer(app);
+
   const vite = await createViteServer({
-    server: { middlewareMode: true },
+    server: {
+      middlewareMode: true,
+      allowedHosts: true,
+      ws: { server: httpServer }
+    },
     appType: 'spa'
   });
 
   app.use(vite.middlewares);
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`TELCA MARKETING platform active on port ${PORT}`);
     console.log(`Super Admin Owner verified: ${OWNER_ADMIN_EMAIL}`);
   });
