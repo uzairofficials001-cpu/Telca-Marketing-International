@@ -30,8 +30,6 @@ import {
   MessageCircle,
   Webhook
 } from 'lucide-react';
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import { db } from '../firebase';
 import {
   getBrowserPushCapabilities,
   getActiveServiceWorkerRegistration,
@@ -156,6 +154,11 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
   const loadStaticFirestoreHistory = async (cat = categoryFilter, onlyUnread = unreadOnly) => {
     setLoadingHistory(true);
     try {
+      const [{ collection, getDocs, limit, orderBy, query }, { getFirestoreDb }] = await Promise.all([
+        import('firebase/firestore'),
+        import('../firebase')
+      ]);
+      const db = await getFirestoreDb();
       const snap = await getDocs(
         query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(40))
       );

@@ -1,18 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import {
-  signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  updateProfile,
-  sendPasswordResetEmail,
-  confirmPasswordReset,
-  sendEmailVerification,
-  signOut,
-  onAuthStateChanged,
-  User as FirebaseUser,
-} from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import type { User as FirebaseUser } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -98,6 +85,10 @@ async function syncFirestoreUser(
   if (!fbUser.emailVerified) {
     return resolvedRole;
   }
+
+  const [{ doc, getDoc, setDoc, serverTimestamp }, { getFirestoreDb, handleFirestoreError, OperationType }] =
+    await Promise.all([import('firebase/firestore'), import('../firebase')]);
+  const db = await getFirestoreDb();
 
   try {
     const adminRef = doc(db, 'admins', fbUser.uid);
@@ -197,17 +188,74 @@ function formatFirebaseAuthError(err: any, fallbackMsg: string): string {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('telca_auth_token'));
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(localStorage.getItem('telca_auth_token')));
 
   const isStaticCloudAuth = token === FIREBASE_STATIC_TOKEN;
 
-  // Validate existing JWT session OR restore Firebase Auth session
   useEffect(() => {
     let active = true;
+    let unsubscribeFirebase: (() => void) | undefined;
+    let idleTimer: number | undefined;
+
+    const attachFirebaseAuthListener = async () => {
+      try {
+        const [{ onAuthStateChanged }, { getFirebaseAuth }] = await Promise.all([
+          import('firebase/auth'),
+          import('../firebase'),
+        ]);
+        if (!active) return null;
+        const auth = await getFirebaseAuth();
+        if (!active) return null;
+
+        unsubscribeFirebase = onAuthStateChanged(auth, async (fbUser) => {
+          if (!active) return;
+          const storedToken = localStorage.getItem('telca_auth_token');
+          if (fbUser && (!storedToken || storedToken === FIREBASE_STATIC_TOKEN)) {
+            const providerType = fbUser.providerData.some((p) => p.providerId === 'google.com')
+              ? 'google'
+              : 'password';
+            const role = await syncFirestoreUser(fbUser, providerType);
+            if (active) {
+              localStorage.setItem('telca_auth_token', FIREBASE_STATIC_TOKEN);
+              setToken(FIREBASE_STATIC_TOKEN);
+              setUser(buildFirebaseUserProfile(fbUser, role));
+              setIsLoading(false);
+            }
+          }
+        });
+        return auth;
+      } catch {
+        return null;
+      }
+    };
 
     async function verifySession() {
-      if (!token || token === FIREBASE_STATIC_TOKEN) {
-        if (auth.currentUser && active) {
+      const needsImmediateFirebase =
+        token === FIREBASE_STATIC_TOKEN ||
+        window.location.hash.includes('admin') ||
+        window.location.search.includes('oobCode=');
+
+      if (!token) {
+        setIsLoading(false);
+        // For anonymous homepage visitors, defer passive Firebase session restoration until well after LCP
+        if (needsImmediateFirebase) {
+          await attachFirebaseAuthListener();
+        } else {
+          idleTimer = window.setTimeout(() => {
+            if (!active) return;
+            if ('requestIdleCallback' in window) {
+              (window as any).requestIdleCallback(() => void attachFirebaseAuthListener(), { timeout: 2500 });
+            } else {
+              void attachFirebaseAuthListener();
+            }
+          }, 5000);
+        }
+        return;
+      }
+
+      if (token === FIREBASE_STATIC_TOKEN) {
+        const auth = await attachFirebaseAuthListener();
+        if (auth?.currentUser && active) {
           const role = await syncFirestoreUser(
             auth.currentUser,
             auth.currentUser.providerData.some((p) => p.providerId === 'google.com')
@@ -233,7 +281,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (result.ok && result.data?.user) {
         setUser(result.data.user);
       } else if (result.backendOffline) {
-        if (auth.currentUser) {
+        const auth = await attachFirebaseAuthListener();
+        if (auth?.currentUser) {
           const role = await syncFirestoreUser(auth.currentUser, 'google');
           if (active) {
             setUser(buildFirebaseUserProfile(auth.currentUser, role));
@@ -250,28 +299,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (active) setIsLoading(false);
     }
 
-    verifySession();
-
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (!active) return;
-      const storedToken = localStorage.getItem('telca_auth_token');
-      if (fbUser && (!storedToken || storedToken === FIREBASE_STATIC_TOKEN)) {
-        const providerType = fbUser.providerData.some((p) => p.providerId === 'google.com')
-          ? 'google'
-          : 'password';
-        const role = await syncFirestoreUser(fbUser, providerType);
-        if (active) {
-          localStorage.setItem('telca_auth_token', FIREBASE_STATIC_TOKEN);
-          setToken(FIREBASE_STATIC_TOKEN);
-          setUser(buildFirebaseUserProfile(fbUser, role));
-          setIsLoading(false);
-        }
-      }
-    });
+    void verifySession();
 
     return () => {
       active = false;
-      unsubscribe();
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer);
+      unsubscribeFirebase?.();
     };
   }, [token]);
 
@@ -292,8 +325,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, isAdmin: result.data.user?.role === 'admin' };
     }
 
-    // Fallback to Firebase Auth on static deployments (e.g., Netlify)
     try {
+      const [{ signInWithEmailAndPassword }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase'),
+      ]);
+      const auth = await getFirebaseAuth();
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       const role = await syncFirestoreUser(cred.user, 'password');
       const profile = buildFirebaseUserProfile(cred.user, role);
@@ -315,10 +352,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async (): Promise<AuthResult> => {
     try {
+      const [{ signInWithPopup }, { getFirebaseServices }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase'),
+      ]);
+      const { auth, googleProvider } = await getFirebaseServices();
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken();
 
-      // Try exchanging token with Express backend when available
       const result = await safeFetchJson('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -336,7 +377,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true, isAdmin: result.data.user?.role === 'admin' };
       }
 
-      // Static hosting mode (Netlify): verified directly by Firebase Auth
       const role = await syncFirestoreUser(cred.user, 'google');
       const profile = buildFirebaseUserProfile(cred.user, role);
       localStorage.setItem('telca_auth_token', FIREBASE_STATIC_TOKEN);
@@ -374,6 +414,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
+      const [{ createUserWithEmailAndPassword, updateProfile, sendEmailVerification }, { getFirebaseAuth }] =
+        await Promise.all([import('firebase/auth'), import('../firebase')]);
+      const auth = await getFirebaseAuth();
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       if (fullName.trim()) {
         await updateProfile(cred.user, { displayName: fullName.trim() });
@@ -403,10 +446,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    const wasStatic = token === FIREBASE_STATIC_TOKEN;
     localStorage.removeItem('telca_auth_token');
     setToken(null);
     setUser(null);
-    void signOut(auth).catch(() => {});
+    if (wasStatic) {
+      void Promise.all([import('firebase/auth'), import('../firebase')])
+        .then(([{ signOut }, { getFirebaseAuth }]) => getFirebaseAuth().then((auth) => signOut(auth)))
+        .catch(() => {});
+    }
   };
 
   const forgotPassword = async (email: string): Promise<ForgotResult> => {
@@ -427,8 +475,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
-    // Static hosting mode: use Firebase email password recovery
     try {
+      const [{ sendPasswordResetEmail }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase'),
+      ]);
+      const auth = await getFirebaseAuth();
       await sendPasswordResetEmail(auth, email.trim());
       return {
         success: true,
@@ -461,8 +513,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, message: result.data.message };
     }
 
-    // Static hosting mode: apply Firebase oobCode reset token
     try {
+      const [{ confirmPasswordReset }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase'),
+      ]);
+      const auth = await getFirebaseAuth();
       await confirmPasswordReset(auth, resetToken.trim(), newPassword);
       return {
         success: true,
@@ -478,8 +534,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshAuthSession = async (): Promise<boolean> => {
-    if (!auth.currentUser) return false;
     try {
+      const { getFirebaseAuth } = await import('../firebase');
+      const auth = await getFirebaseAuth();
+      if (!auth.currentUser) return false;
       await auth.currentUser.reload();
       const fbUser = auth.currentUser;
       const providerType = fbUser.providerData.some((p) => p.providerId === 'google.com')
@@ -499,14 +557,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     message?: string;
     error?: string;
   }> => {
-    if (!auth.currentUser) {
-      return { success: false, error: 'Please sign in first.' };
-    }
-    if (auth.currentUser.emailVerified) {
-      await refreshAuthSession();
-      return { success: true, message: 'Email is already verified!' };
-    }
     try {
+      const [{ sendEmailVerification }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase'),
+      ]);
+      const auth = await getFirebaseAuth();
+      if (!auth.currentUser) {
+        return { success: false, error: 'Please sign in first.' };
+      }
+      if (auth.currentUser.emailVerified) {
+        await refreshAuthSession();
+        return { success: true, message: 'Email is already verified!' };
+      }
       await sendEmailVerification(auth.currentUser);
       return {
         success: true,

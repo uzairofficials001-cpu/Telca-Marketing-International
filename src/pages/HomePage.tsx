@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -19,11 +18,64 @@ import {
 import { HomeSectionKey, PageId } from '../types';
 import { servicesData } from '../data/servicesData';
 import { AnimatedSection, StaggerContainer, StaggerItem } from '../components/AnimatedSection';
-import { CoreSpecializationsSection } from '../components/CoreSpecializationsSection';
-import { IndustrySolutionsSection } from '../components/IndustrySolutionsSection';
-import { MEDIA_ASSETS, resolveMediaUrl } from '../utils/mediaAssets';
+import { MEDIA_ASSETS, resolveResponsiveMedia } from '../utils/mediaAssets';
 import { buildWhatsAppChatUrl } from '../utils/whatsapp';
 import { useCmsContent } from '../utils/cmsContent';
+
+const CoreSpecializationsSection = lazy(() =>
+  import('../components/CoreSpecializationsSection').then((m) => ({ default: m.CoreSpecializationsSection }))
+);
+const IndustrySolutionsSection = lazy(() =>
+  import('../components/IndustrySolutionsSection').then((m) => ({ default: m.IndustrySolutionsSection }))
+);
+
+const LazyBelowFoldBlock: React.FC<{
+  anchorIds?: string[];
+  minHeightClass?: string;
+  children: React.ReactNode;
+}> = ({ anchorIds = [], minHeightClass = 'min-h-[420px]', children }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [shouldRender, setShouldRender] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const hash = window.location.hash;
+    return anchorIds.some((id) => hash.includes(id));
+  });
+
+  useEffect(() => {
+    if (shouldRender) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setShouldRender(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldRender(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '550px 0px' }
+    );
+    observer.observe(node);
+
+    // Also prefetch quietly on first user scroll/idle so fast scrolling feels instant
+    const idleTimer = window.setTimeout(() => setShouldRender(true), 5000);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(idleTimer);
+    };
+  }, [shouldRender]);
+
+  return (
+    <div ref={containerRef} className={shouldRender ? undefined : minHeightClass}>
+      {shouldRender ? (
+        <Suspense fallback={<div className={minHeightClass} aria-hidden="true" />}>{children}</Suspense>
+      ) : null}
+    </div>
+  );
+};
 
 interface HomePageProps {
   onNavigate: (page: PageId) => void;
@@ -32,15 +84,12 @@ interface HomePageProps {
   onSelectCaseStudy: (caseStudyId: string) => void;
 }
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
-
 export const HomePage: React.FC<HomePageProps> = ({
   onNavigate,
   onOpenConsultation,
   onOpenAudit
 }) => {
   const { cms } = useCmsContent();
-  const shouldReduceMotion = useReducedMotion();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [showAllFaqs, setShowAllFaqs] = useState(false);
 
@@ -79,6 +128,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const trustSection = cms.trustTransparency;
   const proofSection = cms.verifiedProof;
   const consultSection = cms.consultationOffer;
+  const heroMedia = resolveResponsiveMedia(hero.heroImage, MEDIA_ASSETS.heroMarketingGrowth);
 
   const publishedProofItems = (proofSection.items || []).filter((item) => item.isPublished);
   const allFaqs = cms.faqs || [];
@@ -147,10 +197,16 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       case 'businessChallenges':
         return (
-          <React.Fragment key={key}>
-            <CoreSpecializationsSection onNavigate={onNavigate} />
-            <IndustrySolutionsSection onOpenConsultation={onOpenConsultation} />
-          </React.Fragment>
+          <LazyBelowFoldBlock
+            key={key}
+            anchorIds={['core-specializations', 'industry-solutions-section']}
+            minHeightClass="min-h-[900px]"
+          >
+            <div className="space-y-20 sm:space-y-24">
+              <CoreSpecializationsSection onNavigate={onNavigate} />
+              <IndustrySolutionsSection onOpenConsultation={onOpenConsultation} />
+            </div>
+          </LazyBelowFoldBlock>
         );
 
       case 'whyChooseTelca':
@@ -160,7 +216,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <AnimatedSection className="bg-[#101B35] rounded-3xl p-8 sm:p-12 lg:p-14 text-white shadow-xl space-y-9">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="max-w-3xl space-y-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-300">
                     {whyChoose.eyebrow}
                   </div>
                   <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
@@ -188,7 +244,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     key={item.id}
                     className="h-full p-5 sm:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-white/20 transition-colors space-y-2.5"
                   >
-                    <div className="text-xs font-bold text-[#356DFF]">
+                    <div className="text-xs font-bold text-blue-300">
                       {item.code || `0${idx + 1}`}
                     </div>
                     <h3 className="text-base font-bold text-white">{item.title}</h3>
@@ -259,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center">
                             {serviceIconMap[service.id]}
                           </div>
-                          <span className="text-xs font-semibold text-slate-400">0{idx + 1}.</span>
+                          <span className="text-xs font-semibold text-slate-500">0{idx + 1}.</span>
                         </div>
 
                         <div>
@@ -493,7 +549,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#356DFF]">
                           <span>{item.type}</span>
-                          {item.dateLabel && <span className="text-slate-400">{item.dateLabel}</span>}
+                          {item.dateLabel && <span className="text-slate-500">{item.dateLabel}</span>}
                         </div>
                         <h3 className="text-sm font-bold text-[#101B35]">{item.title}</h3>
                         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
@@ -632,7 +688,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           {faq.question}
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                          className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
                             isOpen ? 'rotate-180 text-[#356DFF]' : ''
                           }`}
                         />
@@ -687,7 +743,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   {faq.question}
                                 </span>
                                 <ChevronDown
-                                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                                  className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
                                     isOpen ? 'rotate-180 text-[#356DFF]' : ''
                                   }`}
                                 />
@@ -715,7 +771,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <section key={key} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <AnimatedSection className="bg-gradient-to-br from-[#101B35] via-[#101B35] to-[#1d2d54] rounded-3xl p-8 sm:p-12 lg:p-16 text-white shadow-2xl relative overflow-hidden">
               <div className="max-w-2xl space-y-6 relative z-10">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
+                <div className="text-xs font-bold uppercase tracking-wider text-blue-300">
                   Next Step
                 </div>
                 <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
@@ -770,19 +826,14 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="space-y-20 sm:space-y-24 pb-24">
-      {/* SECTION 1: HERO SECTION */}
+      {/* SECTION 1: HERO SECTION (Immediate full-opacity render for instant LCP/FCP) */}
       <section className="relative pt-10 sm:pt-16 lg:pt-20 overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <motion.div
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-              className="lg:col-span-7 space-y-6"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
                 <span className="text-[#356DFF]">{hero.eyebrow}</span>
-                <span aria-hidden="true" className="text-slate-300">·</span>
+                <span aria-hidden="true" className="text-slate-400">·</span>
                 <span>US · UK · UAE · Australia · International</span>
               </div>
 
@@ -819,28 +870,30 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAudit}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold text-[#356DFF] bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold text-[#2356E8] bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <span>Free Audit</span>
                   </button>
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-200/70 text-xs text-slate-500 leading-relaxed">
+              <div className="pt-4 border-t border-slate-200/70 text-xs text-slate-600 leading-relaxed">
                 {hero.trustNote}
               </div>
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, delay: 0.12, ease: EASE_OUT_EXPO }}
-              className="lg:col-span-5 relative"
-            >
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-xl bg-white">
+            <div className="lg:col-span-5 relative">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-xl bg-white aspect-[1080/603] sm:aspect-auto">
                 <img
-                  src={resolveMediaUrl(hero.heroImage, MEDIA_ASSETS.heroMarketingGrowth)}
+                  src={heroMedia.src}
+                  srcSet={heroMedia.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 2rem), 42vw"
                   alt="Telca Marketing planning and performance review"
+                  width={1080}
+                  height={603}
+                  fetchPriority="high"
+                  loading="eager"
+                  decoding="sync"
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />
@@ -853,16 +906,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                     Understand &rarr; Plan &rarr; Create &rarr; Launch &rarr; Improve
                   </div>
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/20 text-center">
-                    <div className="p-2 rounded-lg bg-white/10 backdrop-blur-sm">
-                      <div className="text-[11px] text-slate-300">Ownership</div>
+                    <div className="p-2 rounded-lg bg-[#0B1328]/75 border border-white/10">
+                      <div className="text-[11px] text-slate-200">Ownership</div>
                       <div className="text-xs font-bold text-white mt-0.5">100% Yours</div>
                     </div>
-                    <div className="p-2 rounded-lg bg-white/10 backdrop-blur-sm">
-                      <div className="text-[11px] text-slate-300">Reporting</div>
+                    <div className="p-2 rounded-lg bg-[#0B1328]/75 border border-white/10">
+                      <div className="text-[11px] text-slate-200">Reporting</div>
                       <div className="text-xs font-bold text-white mt-0.5">Plain English</div>
                     </div>
-                    <div className="p-2 rounded-lg bg-white/10 backdrop-blur-sm">
-                      <div className="text-[11px] text-slate-300">Fees</div>
+                    <div className="p-2 rounded-lg bg-[#0B1328]/75 border border-white/10">
+                      <div className="text-[11px] text-slate-200">Fees</div>
                       <div className="text-xs font-bold text-white mt-0.5">Clear Upfront</div>
                     </div>
                   </div>
@@ -875,10 +928,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
                 <div>
                   <div className="font-bold text-[#101B35]">Strategy Before Spending</div>
-                  <div className="text-slate-500 text-[11px]">Clear direction before launch</div>
+                  <div className="text-slate-600 text-[11px]">Clear direction before launch</div>
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>

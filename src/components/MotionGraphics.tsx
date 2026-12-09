@@ -9,7 +9,7 @@ export const PerformanceDataLineMotion: React.FC<{ className?: string }> = ({ cl
     <div className={`p-5 rounded-2xl bg-[#101B35] text-white border border-white/10 shadow-xl ${className}`}>
       <div className="flex items-center justify-between pb-3 border-b border-white/10">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#356DFF]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
             Quantitative Performance Tracking
           </span>
           <div className="text-sm font-bold text-white mt-0.5 flex items-center gap-2">
@@ -94,7 +94,7 @@ export const PerformanceDataLineMotion: React.FC<{ className?: string }> = ({ cl
         </svg>
       </div>
 
-      <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
         <span>Disciplined CPA Hygiene</span>
         <span className="font-mono text-slate-300">Target CAC: -$34.20 over 90-day cycle</span>
       </div>
@@ -119,9 +119,9 @@ export const ConversionFunnelMotion: React.FC<{ className?: string }> = ({ class
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#356DFF]">
             Conversion Architecture
           </span>
-          <h4 className="text-sm font-bold text-[#101B35]">
+          <h3 className="text-sm font-bold text-[#101B35]">
             Full-Funnel Campaign Progression
-          </h4>
+          </h3>
         </div>
         <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#356DFF] flex items-center justify-center">
           <Target className="w-4 h-4" />
@@ -161,12 +161,12 @@ export const WorkflowConnectedNodesMotion: React.FC<{ className?: string }> = ({
     <div className={`p-6 rounded-2xl bg-[#101B35] text-white border border-white/10 shadow-xl ${className}`}>
       <div className="flex items-center justify-between pb-3 border-b border-white/10">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#356DFF]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
             Autonomous Systems
           </span>
-          <h4 className="text-sm font-bold text-white">
+          <h3 className="text-sm font-bold text-white">
             n8n &amp; CRM Intelligent Lead Routing
-          </h4>
+          </h3>
         </div>
         <div className="w-7 h-7 rounded-lg bg-purple-500/20 text-[#795BFF] flex items-center justify-center">
           <Zap className="w-4 h-4" />
@@ -181,14 +181,14 @@ export const WorkflowConnectedNodesMotion: React.FC<{ className?: string }> = ({
           { label: 'Speed-to-Lead Alert', desc: 'Real-time Slack notification < 60s', num: '04' }
         ].map((node, i) => (
           <div key={i} className="p-3.5 rounded-xl bg-white/5 border border-white/10 relative">
-            <span className="text-[#356DFF] font-black text-xs block mb-1">{node.num}</span>
+            <span className="text-blue-300 font-black text-xs block mb-1">{node.num}</span>
             <div className="font-bold text-white text-xs">{node.label}</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">{node.desc}</div>
+            <div className="text-[10px] text-slate-300 mt-0.5">{node.desc}</div>
           </div>
         ))}
       </div>
 
-      <div className="pt-2 border-t border-white/10 text-center text-[11px] text-slate-400">
+      <div className="pt-2 border-t border-white/10 text-center text-[11px] text-slate-300">
         Reduces inquiry turnaround from 24 hours down to under 60 seconds.
       </div>
     </div>

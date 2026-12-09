@@ -3,43 +3,55 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { PageId, InsightArticle } from './types';
 import { servicesData } from './data/servicesData';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
-import { ConsultationModal } from './components/ConsultationModal';
-import { BusinessAuditModal } from './components/BusinessAuditModal';
 import { PrivacyConsentBanner } from './components/PrivacyConsentBanner';
-import { LegalModal } from './components/LegalModal';
-import { ArticleModal } from './components/ArticleModal';
-import { AuthModal } from './components/AuthModal';
-import { TimedAuthPopup } from './components/TimedAuthPopup';
 import { initVisitorSession, trackEvent, trackButtonClick, trackPageTime } from './utils/analytics';
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { db } from './firebase';
 import { buildWhatsAppForwardUrl, playAlertChime, showLocalDeviceNotification } from './utils/enquiryBridge';
 import { getStaticNotificationConfig } from './data/adminFallbackData';
 import { BellRing, X } from 'lucide-react';
 import { BotpressChatbotLauncher } from './components/BotpressChatbotLauncher';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { DEFAULT_WHATSAPP_E164, syncWhatsAppConfigFromServer } from './utils/whatsapp';
-
 import { HomePage } from './pages/HomePage';
-import { PricingPage } from './pages/PricingPage';
-import { AllServicesPage } from './pages/AllServicesPage';
-import { ServicePage } from './pages/ServicePage';
-import { ApproachPage } from './pages/ApproachPage';
-import { AboutPage } from './pages/AboutPage';
-import { WorkPage } from './pages/WorkPage';
-import { InsightsPage } from './pages/InsightsPage';
-import { ContactPage } from './pages/ContactPage';
-import { AdminPage } from './pages/AdminPage';
 import { setCmsDraftPreview, useCmsContent } from './utils/cmsContent';
 
+// Route-level code splitting so mobile homepage never downloads secondary routes or Admin panel upfront
+const PricingPage = lazy(() => import('./pages/PricingPage').then((m) => ({ default: m.PricingPage })));
+const AllServicesPage = lazy(() => import('./pages/AllServicesPage').then((m) => ({ default: m.AllServicesPage })));
+const ServicePage = lazy(() => import('./pages/ServicePage').then((m) => ({ default: m.ServicePage })));
+const ApproachPage = lazy(() => import('./pages/ApproachPage').then((m) => ({ default: m.ApproachPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const WorkPage = lazy(() => import('./pages/WorkPage').then((m) => ({ default: m.WorkPage })));
+const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })));
+const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+
+// Lazy-loaded interactive modals (only downloaded when triggered or after 45s timer)
+const ConsultationModal = lazy(() => import('./components/ConsultationModal').then((m) => ({ default: m.ConsultationModal })));
+const BusinessAuditModal = lazy(() => import('./components/BusinessAuditModal').then((m) => ({ default: m.BusinessAuditModal })));
+const LegalModal = lazy(() => import('./components/LegalModal').then((m) => ({ default: m.LegalModal })));
+const ArticleModal = lazy(() => import('./components/ArticleModal').then((m) => ({ default: m.ArticleModal })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
+const TimedAuthPopup = lazy(() => import('./components/TimedAuthPopup').then((m) => ({ default: m.TimedAuthPopup })));
+
+const PageFallback: React.FC = () => (
+  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20" aria-busy="true" aria-label="Loading page content">
+    <div className="h-8 w-48 bg-slate-200/70 rounded-xl animate-pulse mb-4" />
+    <div className="h-12 w-3/4 bg-slate-200/60 rounded-2xl animate-pulse mb-6" />
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="h-44 bg-white border border-slate-200/70 rounded-2xl animate-pulse" />
+      <div className="h-44 bg-white border border-slate-200/70 rounded-2xl animate-pulse" />
+      <div className="h-44 bg-white border border-slate-200/70 rounded-2xl animate-pulse" />
+    </div>
+  </div>
+);
+
 function AppContent() {
-  // Sync state with URL hash
   const getPageFromHash = (): PageId => {
     const rawHash = window.location.hash.replace('#', '').trim();
     const hash = rawHash.split('?')[0];
@@ -76,8 +88,8 @@ function AppContent() {
   const [legalModalType, setLegalModalType] = useState<'privacy' | 'terms' | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<InsightArticle | null>(null);
   const [selectedCaseStudyId, setSelectedCaseStudyId] = useState<string | null>(null);
+  const [timedPopupReady, setTimedPopupReady] = useState(false);
 
-  // Auth modal state
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const { isDraftPreview } = useCmsContent();
@@ -92,7 +104,7 @@ function AppContent() {
   const enquirySnapshotInitializedRef = useRef(false);
   const seenEnquiryIdsRef = useRef<Set<string>>(new Set());
 
-  // Real-time phone/browser enquiry watcher for verified Owner Admin (works on Netlify & Express)
+  // Real-time enquiry watcher strictly for verified Admin (dynamically loads Firestore only when admin is signed in)
   useEffect(() => {
     if (!user || user.role !== 'admin') {
       enquirySnapshotInitializedRef.current = false;
@@ -100,59 +112,84 @@ function AppContent() {
       return;
     }
 
-    const q = query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(20));
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        if (!enquirySnapshotInitializedRef.current) {
-          snapshot.docs.forEach((d) => seenEnquiryIdsRef.current.add(d.id));
-          enquirySnapshotInitializedRef.current = true;
-          return;
-        }
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
 
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === 'added' && !seenEnquiryIdsRef.current.has(change.doc.id)) {
-            seenEnquiryIdsRef.current.add(change.doc.id);
-            const data = change.doc.data() as any;
-            const alertItem = {
-              referenceId: String(data.referenceId || change.doc.id),
-              fullName: String(data.fullName || 'Website Visitor'),
-              serviceRequired: String(data.serviceRequired || 'Marketing Enquiry'),
-              phone: data.phone ? String(data.phone) : undefined,
-              type: String(data.type || 'contact')
-            };
+    void Promise.all([import('firebase/firestore'), import('./firebase')])
+      .then(async ([{ collection, limit, onSnapshot, orderBy, query }, { getFirestoreDb }]) => {
+        if (cancelled) return;
+        const db = await getFirestoreDb();
+        if (cancelled) return;
 
-            setLiveEnquiryAlert(alertItem);
-            playAlertChime();
-            void showLocalDeviceNotification({
-              title: `New Website Enquiry (${alertItem.referenceId})`,
-              body: `${alertItem.fullName} · ${alertItem.serviceRequired}${alertItem.phone ? ` · ${alertItem.phone}` : ''}`,
-              url: `/#admin?tab=enquiries&open=${encodeURIComponent(alertItem.referenceId)}`,
-              tag: `enq-${alertItem.referenceId}`
+        const q = query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(20));
+        unsubscribe = onSnapshot(
+          q,
+          (snapshot) => {
+            if (!enquirySnapshotInitializedRef.current) {
+              snapshot.docs.forEach((d) => seenEnquiryIdsRef.current.add(d.id));
+              enquirySnapshotInitializedRef.current = true;
+              return;
+            }
+
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === 'added' && !seenEnquiryIdsRef.current.has(change.doc.id)) {
+                seenEnquiryIdsRef.current.add(change.doc.id);
+                const data = change.doc.data() as any;
+                const alertItem = {
+                  referenceId: String(data.referenceId || change.doc.id),
+                  fullName: String(data.fullName || 'Website Visitor'),
+                  serviceRequired: String(data.serviceRequired || 'Marketing Enquiry'),
+                  phone: data.phone ? String(data.phone) : undefined,
+                  type: String(data.type || 'contact')
+                };
+
+                setLiveEnquiryAlert(alertItem);
+                playAlertChime();
+                void showLocalDeviceNotification({
+                  title: `New Website Enquiry (${alertItem.referenceId})`,
+                  body: `${alertItem.fullName} · ${alertItem.serviceRequired}${alertItem.phone ? ` · ${alertItem.phone}` : ''}`,
+                  url: `/#admin?tab=enquiries&open=${encodeURIComponent(alertItem.referenceId)}`,
+                  tag: `enq-${alertItem.referenceId}`
+                });
+              }
             });
+          },
+          (err) => {
+            console.warn('Enquiry live watcher skipped:', err?.message || err);
           }
-        });
-      },
-      (err) => {
-        console.warn('Enquiry live watcher skipped:', err?.message || err);
-      }
-    );
+        );
+      })
+      .catch(() => {});
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [user]);
 
-  // Initialize privacy-respecting visitor session on mount
+  // Defer background session telemetry & config sync until after initial paint so LCP renders uncontested
   useEffect(() => {
-    initVisitorSession();
-    void syncWhatsAppConfigFromServer();
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'resetPassword' && params.get('oobCode')) {
       setAuthModalMode('forgot');
       setAuthModalOpen(true);
     }
+
+    const bgTimer = window.setTimeout(() => {
+      initVisitorSession();
+      void syncWhatsAppConfigFromServer();
+    }, 1500);
+
+    const popupMountTimer = window.setTimeout(() => {
+      setTimedPopupReady(true);
+    }, 42000);
+
+    return () => {
+      window.clearTimeout(bgTimer);
+      window.clearTimeout(popupMountTimer);
+    };
   }, []);
 
-  // Sync hash changes (back/forward browser navigation)
   useEffect(() => {
     const handleHashChange = () => {
       setCurrentPage(getPageFromHash());
@@ -161,12 +198,12 @@ function AppContent() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // First-party real analytics event & journey tracking (Page views & time spent)
   useEffect(() => {
     const pageStartTime = Date.now();
-    trackEvent('pageview', `Visited ${currentPage} page`, currentPage);
+    const pageViewTimer = window.setTimeout(() => {
+      trackEvent('pageview', `Visited ${currentPage} page`, currentPage);
+    }, 1600);
 
-    // Heartbeat every 20 seconds to record continuous engaged time on long sessions
     const interval = setInterval(() => {
       const seconds = Math.round((Date.now() - pageStartTime) / 1000);
       if (seconds >= 20 && seconds % 20 === 0) {
@@ -175,6 +212,7 @@ function AppContent() {
     }, 20000);
 
     return () => {
+      window.clearTimeout(pageViewTimer);
       clearInterval(interval);
       const totalSeconds = Math.round((Date.now() - pageStartTime) / 1000);
       if (totalSeconds >= 2) {
@@ -183,7 +221,6 @@ function AppContent() {
     };
   }, [currentPage]);
 
-  // Track button interactions across the website
   useEffect(() => {
     const handleGlobalClick = (e: MouseEvent) => {
       const btn = (e.target as HTMLElement)?.closest('button, a[href]');
@@ -366,11 +403,11 @@ function AppContent() {
     }
   };
 
-  const isModalActive = 
-    consultationModalOpen || 
+  const isModalActive =
+    consultationModalOpen ||
     auditModalOpen ||
-    legalModalType !== null || 
-    selectedArticle !== null || 
+    legalModalType !== null ||
+    selectedArticle !== null ||
     authModalOpen;
 
   return (
@@ -395,7 +432,6 @@ function AppContent() {
         </div>
       )}
 
-      {/* Navigation Bar (hidden on dedicated admin page for full workspace view) */}
       {currentPage !== 'admin' && (
         <Navbar
           currentPage={currentPage}
@@ -406,12 +442,12 @@ function AppContent() {
         />
       )}
 
-      {/* Main Page Content */}
       <main className="flex-1">
-        {renderCurrentPage()}
+        <Suspense fallback={<PageFallback />}>
+          {renderCurrentPage()}
+        </Suspense>
       </main>
 
-      {/* Footer (hidden on admin page) */}
       {currentPage !== 'admin' && (
         <Footer
           onNavigate={navigateTo}
@@ -421,60 +457,79 @@ function AppContent() {
         />
       )}
 
-      {/* Modals & Overlays */}
-      <ConsultationModal
-        isOpen={consultationModalOpen}
-        onClose={() => setConsultationModalOpen(false)}
-        defaultService={defaultConsultationService}
-      />
+      {/* Lazy-Loaded Modals — Zero JS downloaded until opened */}
+      {consultationModalOpen && (
+        <Suspense fallback={null}>
+          <ConsultationModal
+            isOpen={consultationModalOpen}
+            onClose={() => setConsultationModalOpen(false)}
+            defaultService={defaultConsultationService}
+          />
+        </Suspense>
+      )}
 
-      <BusinessAuditModal
-        isOpen={auditModalOpen}
-        onClose={() => setAuditModalOpen(false)}
-        onSwitchToConsultation={() => {
-          setAuditModalOpen(false);
-          handleOpenConsultation();
-        }}
-      />
+      {auditModalOpen && (
+        <Suspense fallback={null}>
+          <BusinessAuditModal
+            isOpen={auditModalOpen}
+            onClose={() => setAuditModalOpen(false)}
+            onSwitchToConsultation={() => {
+              setAuditModalOpen(false);
+              handleOpenConsultation();
+            }}
+          />
+        </Suspense>
+      )}
 
-      <LegalModal
-        isOpen={legalModalType !== null}
-        type={legalModalType}
-        onClose={() => setLegalModalType(null)}
-      />
+      {legalModalType !== null && (
+        <Suspense fallback={null}>
+          <LegalModal
+            isOpen={legalModalType !== null}
+            type={legalModalType}
+            onClose={() => setLegalModalType(null)}
+          />
+        </Suspense>
+      )}
 
-      <ArticleModal
-        article={selectedArticle}
-        onClose={() => setSelectedArticle(null)}
-        onOpenConsultation={() => handleOpenConsultation()}
-      />
+      {selectedArticle !== null && (
+        <Suspense fallback={null}>
+          <ArticleModal
+            article={selectedArticle}
+            onClose={() => setSelectedArticle(null)}
+            onOpenConsultation={() => handleOpenConsultation()}
+          />
+        </Suspense>
+      )}
 
-      <AuthModal
-        isOpen={authModalOpen}
-        initialMode={authModalMode}
-        onClose={() => setAuthModalOpen(false)}
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={authModalOpen}
+            initialMode={authModalMode}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* Privacy Consent Banner */}
       <PrivacyConsentBanner onOpenPrivacy={() => setLegalModalType('privacy')} />
 
-      {/* Animated Left-Side Botpress Mascot Chatbot Launcher */}
       <BotpressChatbotLauncher />
 
-      {/* Clean Right-Side Floating WhatsApp Launcher (+92 337 4738403) */}
       <FloatingWhatsAppButton
         currentPage={currentPage}
         hidden={currentPage === 'admin' || isModalActive || Boolean(liveEnquiryAlert)}
       />
 
-      {/* Timed Non-intrusive Visitor Community Popup (45 seconds) */}
-      <TimedAuthPopup
-        currentRoute={currentPage}
-        isModalOpen={isModalActive}
-        onOpenAuth={handleOpenAuth}
-      />
+      {timedPopupReady && !user && currentPage !== 'admin' && (
+        <Suspense fallback={null}>
+          <TimedAuthPopup
+            currentRoute={currentPage}
+            isModalOpen={isModalActive}
+            onOpenAuth={handleOpenAuth}
+          />
+        </Suspense>
+      )}
 
-      {/* Live Website Enquiry Alert Toast for Signed-in Owner Admin */}
       {liveEnquiryAlert && user?.role === 'admin' && (() => {
         const savedPhones = getStaticNotificationConfig()?.phoneNumbers || [];
         const primaryPhone = savedPhones[0]?.number || DEFAULT_WHATSAPP_E164;

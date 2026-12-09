@@ -312,16 +312,28 @@ export function useCmsContent(): { cms: SiteCmsContent; isDraftPreview: boolean 
       setCms(draft || getCachedCmsContent());
     };
 
-    void fetchLiveCmsContent().then((fresh) => {
+    const timer = window.setTimeout(() => {
       if (!active) return;
-      const draft = getCmsDraftPreview();
-      setIsDraftPreview(Boolean(draft));
-      setCms(draft || fresh);
-    });
+      const runFetch = () => {
+        if (!active) return;
+        void fetchLiveCmsContent().then((fresh) => {
+          if (!active) return;
+          const draft = getCmsDraftPreview();
+          setIsDraftPreview(Boolean(draft));
+          setCms(draft || fresh);
+        });
+      };
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(runFetch, { timeout: 2000 });
+      } else {
+        runFetch();
+      }
+    }, 1200);
 
     window.addEventListener(CMS_UPDATED_EVENT, refreshFromCacheOrPreview);
     return () => {
       active = false;
+      window.clearTimeout(timer);
       window.removeEventListener(CMS_UPDATED_EVENT, refreshFromCacheOrPreview);
     };
   }, []);

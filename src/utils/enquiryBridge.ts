@@ -1,11 +1,4 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import type { OperationType } from '../firebase';
 import { getActiveServiceWorkerRegistration } from './pushNotifications';
 import { buildWhatsAppChatUrl, buildWhatsAppEnquiryMessage } from './whatsapp';
 
@@ -80,6 +73,12 @@ export async function submitWebsiteEnquiry(
   let firestoreOk = false;
   const enquiryDocId = `enq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   try {
+    const [{ collection, doc, setDoc, serverTimestamp }, { getFirestoreDb }] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase')
+    ]);
+    const db = await getFirestoreDb();
+
     const serviceLabel = String(
       payload.serviceRequired ||
         payload.selectedService ||
@@ -127,7 +126,8 @@ export async function submitWebsiteEnquiry(
   } catch (err) {
     if (!backendOk) {
       try {
-        handleFirestoreError(err, OperationType.CREATE, `enquiries/${enquiryDocId}`);
+        const { handleFirestoreError, OperationType: OpType } = await import('../firebase');
+        handleFirestoreError(err, OpType.CREATE, `enquiries/${enquiryDocId}`);
       } catch {
         // surfaced cleanly below if neither backend nor cloud succeeded
       }
@@ -189,6 +189,11 @@ export async function syncAdminSettingToFirestore(
   payload: Record<string, any>
 ): Promise<boolean> {
   try {
+    const [{ doc, setDoc, serverTimestamp }, { getFirestoreDb }] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase')
+    ]);
+    const db = await getFirestoreDb();
     await setDoc(doc(db, 'admin_settings', kind), {
       kind,
       updatedAt: serverTimestamp(),
@@ -206,6 +211,11 @@ export async function loadAdminSettingFromFirestore<T = any>(
   kind: AdminSettingKind
 ): Promise<T | null> {
   try {
+    const [{ doc, getDoc }, { getFirestoreDb }] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase')
+    ]);
+    const db = await getFirestoreDb();
     const snap = await getDoc(doc(db, 'admin_settings', kind));
     if (snap.exists()) {
       const data = snap.data();
@@ -231,7 +241,11 @@ export async function updateCloudEnquiry(
   }
 ): Promise<boolean> {
   try {
-    const { updateDoc } = await import('firebase/firestore');
+    const [{ doc, updateDoc }, { getFirestoreDb }] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase')
+    ]);
+    const db = await getFirestoreDb();
     const cleanPatch: Record<string, any> = {};
     if (patch.fullName !== undefined) cleanPatch.fullName = String(patch.fullName).trim().slice(0, 120);
     if (patch.businessEmail !== undefined) cleanPatch.businessEmail = String(patch.businessEmail).trim().slice(0, 254);
@@ -252,7 +266,11 @@ export async function updateCloudEnquiry(
 
 export async function deleteCloudEnquiry(enquiryId: string): Promise<boolean> {
   try {
-    const { deleteDoc } = await import('firebase/firestore');
+    const [{ doc, deleteDoc }, { getFirestoreDb }] = await Promise.all([
+      import('firebase/firestore'),
+      import('../firebase')
+    ]);
+    const db = await getFirestoreDb();
     await deleteDoc(doc(db, 'enquiries', enquiryId));
     return true;
   } catch (err) {

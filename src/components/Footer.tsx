@@ -28,15 +28,22 @@ export const Footer: React.FC<FooterProps> = ({
   const [waNumber, setWaNumber] = React.useState<string>(() => getActiveWhatsAppNumber());
 
   React.useEffect(() => {
-    fetch('/api/socials')
-      .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setSocials(data);
-        }
-      })
-      .catch(() => {});
-    void syncWhatsAppConfigFromServer().then((num) => setWaNumber(num));
+    const timer = window.setTimeout(() => {
+      fetch('/api/socials')
+        .then(r => {
+          const ct = r.headers.get('content-type') || '';
+          if (!ct.includes('application/json')) return null;
+          return r.json();
+        })
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) {
+            setSocials(data);
+          }
+        })
+        .catch(() => {});
+      void syncWhatsAppConfigFromServer().then((num) => setWaNumber(num));
+    }, 1800);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleNav = (page: PageId) => {
@@ -55,6 +62,10 @@ export const Footer: React.FC<FooterProps> = ({
               <img 
                 src={MEDIA_ASSETS.telcaLogoTrimmed} 
                 alt="TELCA MARKETING" 
+                width={150}
+                height={44}
+                loading="lazy"
+                decoding="async"
                 className="h-8 sm:h-9 w-auto object-contain"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = MEDIA_ASSETS.telcaLogoFallback;
@@ -99,9 +110,9 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Column 3: Navigation */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
               Navigation
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-xs">
               <li>
                 <button
@@ -184,9 +195,9 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Column 4: Services */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
               Our Services
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-xs">
               <li>
                 <button
@@ -241,9 +252,9 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Column 5: Inquiries & Social Placeholders */}
           <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
               Client Inquiries
-            </h4>
+            </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
               We respond to all new client inquiries within 1 business day across global time zones.
             </p>
@@ -317,14 +328,14 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Bar: Legal & Copyright */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-300">
           <div>
             &copy; {currentYear} Telca Marketing. All rights reserved. Registered Performance &amp; Growth Agency.
           </div>
           <div className="flex items-center gap-6">
             <button
               onClick={() => onOpenLegal('privacy')}
-              className="hover:text-slate-300 transition-colors"
+              className="hover:text-white transition-colors"
             >
               Privacy Policy
             </button>

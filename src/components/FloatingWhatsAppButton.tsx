@@ -105,6 +105,10 @@ export const FloatingWhatsAppButton: React.FC<FloatingWhatsAppButtonProps> = ({
               <img
                 src={SOCIAL_ICON_ASSETS.whatsapp}
                 alt="WhatsApp"
+                width={54}
+                height={54}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoError(true)}
                 className="h-[112%] w-[112%] object-cover animate-telca-bot-wave transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"

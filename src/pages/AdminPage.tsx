@@ -90,9 +90,6 @@ import { servicesData } from '../data/servicesData';
 import { caseStudiesData } from '../data/caseStudiesData';
 import { insightsArticles } from '../data/insightsData';
 import { paidAdsPlatforms, greatValueGrowthBundles } from '../data/pricingData';
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { db, auth } from '../firebase';
 import {
   getStaticPages,
   saveStaticPages,
@@ -631,6 +628,12 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     // Hydrate ALL cloud-persisted admin modules & enquiries from Firestore
     void (async () => {
       try {
+        const [{ collection, getDocs, limit, orderBy, query }, { getFirestoreDb }] = await Promise.all([
+          import('firebase/firestore'),
+          import('../firebase')
+        ]);
+        const db = await getFirestoreDb();
+
         const [
           cloudPages,
           cloudLegal,
@@ -2764,6 +2767,12 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
         return;
       }
 
+      const [{ sendPasswordResetEmail }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase')
+      ]);
+      const auth = await getFirebaseAuth();
+
       if (auth.currentUser?.email) {
         await sendPasswordResetEmail(auth, auth.currentUser.email);
         setCurrentPassword('');
@@ -2793,8 +2802,13 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
       return;
     }
 
-    const targetEmail = auth.currentUser?.email || user?.email || OWNER_ADMIN_EMAIL;
     try {
+      const [{ sendPasswordResetEmail }, { getFirebaseAuth }] = await Promise.all([
+        import('firebase/auth'),
+        import('../firebase')
+      ]);
+      const auth = await getFirebaseAuth();
+      const targetEmail = auth.currentUser?.email || user?.email || OWNER_ADMIN_EMAIL;
       await sendPasswordResetEmail(auth, targetEmail);
       recordStaticAudit('Emergency Password Reset Sent', `Sent Firebase password reset link to ${targetEmail}.`);
       showNotification('success', `Official password reset email sent to ${targetEmail}.`);

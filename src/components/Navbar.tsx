@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { PageId } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -13,9 +13,10 @@ import {
   FileText,
   UserCheck
 } from 'lucide-react';
-import { UserProfileModal } from './UserProfileModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MEDIA_ASSETS } from '../utils/mediaAssets';
+
+const UserProfileModal = lazy(() => import('./UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
 
 interface NavbarProps {
   currentPage: PageId;
@@ -116,6 +117,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <img 
                 src={MEDIA_ASSETS.telcaLogoTransparent} 
                 alt="TELCA MARKETING" 
+                width={175}
+                height={51}
+                decoding="async"
                 className="h-8 lg:h-8 xl:h-10 w-auto max-w-[120px] sm:max-w-[140px] xl:max-w-[175px] object-contain shrink-0 transition-opacity hover:opacity-90"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = MEDIA_ASSETS.telcaLogoFallback;
@@ -629,13 +633,17 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
       </header>
 
-      {/* User Account / Profile / Settings Modal */}
-      <UserProfileModal
-        isOpen={userProfileModalOpen}
-        initialTab={profileModalTab}
-        onClose={() => setUserProfileModalOpen(false)}
-        onNavigateToAdmin={() => handleNavClick('admin')}
-      />
+      {/* User Account / Profile / Settings Modal (lazy-loaded only when opened) */}
+      {userProfileModalOpen && (
+        <Suspense fallback={null}>
+          <UserProfileModal
+            isOpen={userProfileModalOpen}
+            initialTab={profileModalTab}
+            onClose={() => setUserProfileModalOpen(false)}
+            onNavigateToAdmin={() => handleNavClick('admin')}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

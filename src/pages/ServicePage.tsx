@@ -3,7 +3,7 @@ import { PageId, ServiceDetail } from '../types';
 import { servicesData } from '../data/servicesData';
 import { AnimatedSection, StaggerContainer, StaggerItem } from '../components/AnimatedSection';
 import { AllServicesDirectorySection } from '../components/AllServicesDirectorySection';
-import { MEDIA_ASSETS, resolveMediaUrl } from '../utils/mediaAssets';
+import { MEDIA_ASSETS, resolveResponsiveMedia } from '../utils/mediaAssets';
 import { 
   ArrowRight, 
   ChevronDown, 
@@ -151,10 +151,18 @@ export const ServicePage: React.FC<ServicePageProps> = ({
 
             {/* Service Visual Preview */}
             <div className="lg:col-span-5">
+              {(() => {
+                const media = resolveResponsiveMedia(service.image, MEDIA_ASSETS.servicePerformanceAds);
+                return (
               <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-xl bg-white">
                 <img
-                  src={resolveMediaUrl(service.image, MEDIA_ASSETS.servicePerformanceAds)}
+                  src={media.src}
+                  srcSet={media.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 2rem), 42vw"
                   alt={service.title}
+                  width={1080}
+                  height={720}
+                  decoding="async"
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />
@@ -168,6 +176,8 @@ export const ServicePage: React.FC<ServicePageProps> = ({
                   </div>
                 </div>
               </div>
+                );
+              })()}
             </div>
 
           </div>

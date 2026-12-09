@@ -78,6 +78,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 <img
                   src={MEDIA_ASSETS.aboutAgencyStrategy}
                   alt="Telca Marketing team discussing business strategy"
+                  width={1080}
+                  height={603}
+                  decoding="async"
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />

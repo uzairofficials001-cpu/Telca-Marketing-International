@@ -86,11 +86,20 @@ export const IndustrySolutionsSection: React.FC<IndustrySolutionsSectionProps> =
         {industrySolutionsData.map((industry) => (
           <StaggerItem key={industry.id}>
             <div
+              role="button"
+              tabIndex={0}
               onClick={() => {
                 setSelectedIndustry(industry);
                 trackContentView('Industry Solution', industry.name, { industryId: industry.id });
               }}
-              className="group p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/90 hover:border-[#356DFF]/60 hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-300 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedIndustry(industry);
+                  trackContentView('Industry Solution', industry.name, { industryId: industry.id });
+                }
+              }}
+              className="group p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/90 hover:border-[#356DFF]/60 hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-300 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#356DFF]"
             >
               {/* Top Accent Gradient on Hover */}
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#356DFF] to-[#795BFF] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -100,7 +109,7 @@ export const IndustrySolutionsSection: React.FC<IndustrySolutionsSectionProps> =
                   <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#356DFF] group-hover:bg-[#356DFF] group-hover:text-white transition-colors flex items-center justify-center shrink-0">
                     {getIndustryIcon(industry.iconName)}
                   </div>
-                  <span className="text-[11px] font-bold text-slate-400 group-hover:text-[#356DFF] flex items-center gap-1 transition-colors">
+                  <span className="text-[11px] font-bold text-slate-500 group-hover:text-[#356DFF] flex items-center gap-1 transition-colors">
                     <span>View Plan</span>
                     <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                   </span>
@@ -110,13 +119,13 @@ export const IndustrySolutionsSection: React.FC<IndustrySolutionsSectionProps> =
                   <h3 className="text-lg font-black text-[#101B35] group-hover:text-[#356DFF] transition-colors leading-snug">
                     {industry.name}
                   </h3>
-                  <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                     {industry.tagline}
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-400">
-                  <strong className="text-slate-600 block mb-0.5">Includes:</strong>
+                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                  <strong className="text-slate-700 block mb-0.5">Includes:</strong>
                   <span className="line-clamp-2">{industry.examples}</span>
                 </div>
               </div>

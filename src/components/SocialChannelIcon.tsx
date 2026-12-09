@@ -67,6 +67,10 @@ export const SocialChannelIcon: React.FC<SocialChannelIconProps> = ({
         <img
           src={logo.src}
           alt={logo.alt}
+          width={32}
+          height={32}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className={`w-full h-full ${logo.padded ? 'object-contain p-0.5' : 'object-cover'}`}

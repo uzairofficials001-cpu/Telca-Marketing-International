@@ -39,7 +39,7 @@ export const ArticleModal: React.FC<ArticleModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/60 transition-colors"
+            className="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-200/60 transition-colors"
             aria-label="Close article"
           >
             <X className="w-5 h-5" />
@@ -81,7 +81,7 @@ export const ArticleModal: React.FC<ArticleModalProps> = ({
           {/* Bottom CTA block */}
           <div className="p-6 rounded-xl bg-slate-900 text-white mt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              <h4 className="text-sm font-bold">Have Questions About Applying This to Your Business?</h4>
+              <h3 className="text-sm font-bold">Have Questions About Applying This to Your Business?</h3>
               <p className="text-xs text-slate-300 mt-0.5">
                 Discuss your marketing strategy with our growth specialists in a free discovery session.
               </p>

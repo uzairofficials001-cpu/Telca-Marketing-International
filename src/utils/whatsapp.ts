@@ -73,21 +73,29 @@ export function setActiveWhatsAppNumber(phoneNumber?: string | null): string {
   return normalized;
 }
 
+let whatsappSyncPromise: Promise<string> | null = null;
+
 export async function syncWhatsAppConfigFromServer(): Promise<string> {
   if (typeof window === 'undefined') return DEFAULT_WHATSAPP_E164;
-  try {
-    const res = await fetch('/api/whatsapp/config');
-    const ct = res.headers.get('content-type') || '';
-    if (res.ok && ct.includes('application/json')) {
-      const data = await res.json();
-      if (data?.e164 || data?.number) {
-        return setActiveWhatsAppNumber(data.e164 || data.number);
+  if (whatsappSyncPromise) return whatsappSyncPromise;
+
+  whatsappSyncPromise = (async () => {
+    try {
+      const res = await fetch('/api/whatsapp/config');
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        if (data?.e164 || data?.number) {
+          return setActiveWhatsAppNumber(data.e164 || data.number);
+        }
       }
+    } catch {
+      // Fallback cleanly to active/default number
     }
-  } catch {
-    // Fallback cleanly to active/default number
-  }
-  return getActiveWhatsAppNumber();
+    return getActiveWhatsAppNumber();
+  })();
+
+  return whatsappSyncPromise;
 }
 
 export function buildWhatsAppChatUrl(message?: string, customNumber?: string | null): string {

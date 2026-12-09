@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquare, X } from 'lucide-react';
+import { SOCIAL_ICON_ASSETS } from '../utils/mediaAssets';
 
 declare global {
   interface Window {
@@ -18,7 +19,8 @@ declare global {
 
 const LAUNCHER_ELEMENT_ID = 'telca-botpress-launcher';
 const SHADOW_STYLE_ID = 'telca-botpress-left-override';
-const MASCOT_LOCAL_PATH = '/assets/aistudio/Telca_Marketing_Robot_Mascot_98e1d053.png';
+const BOTPRESS_INJECT_SRC = 'https://cdn.botpress.cloud/webchat/v5.0/inject.js';
+const BOTPRESS_BOT_SRC = 'https://files.bpcontent.cloud/2026/11/29/12/20261129122133-S08GURDD.js';
 
 const BOTPRESS_SHADOW_LEFT_CSS = `
   .bpFabWrapper {
@@ -124,18 +126,100 @@ function injectLeftStylesIntoShadowTrees(onOpenStateDetected: (open: boolean) =>
   });
 }
 
+let botpressLoadPromise: Promise<void> | null = null;
+
+function loadBotpressScriptsOnce(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (window.botpress) return Promise.resolve();
+  if (botpressLoadPromise) return botpressLoadPromise;
+
+  botpressLoadPromise = new Promise<void>((resolve) => {
+    const existingInject = document.querySelector(`script[src="${BOTPRESS_INJECT_SRC}"]`);
+    const loadBotConfigScript = () => {
+      if (document.querySelector(`script[src="${BOTPRESS_BOT_SRC}"]`)) {
+        resolve();
+        return;
+      }
+      const cfgScript = document.createElement('script');
+      cfgScript.src = BOTPRESS_BOT_SRC;
+      cfgScript.async = true;
+      cfgScript.onload = () => resolve();
+      cfgScript.onerror = () => resolve();
+      document.body.appendChild(cfgScript);
+    };
+
+    if (existingInject) {
+      loadBotConfigScript();
+      return;
+    }
+
+    const injectScript = document.createElement('script');
+    injectScript.src = BOTPRESS_INJECT_SRC;
+    injectScript.async = true;
+    injectScript.onload = loadBotConfigScript;
+    injectScript.onerror = () => resolve();
+    document.body.appendChild(injectScript);
+  });
+
+  return botpressLoadPromise;
+}
+
 export const BotpressChatbotLauncher: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [greetingDismissed, setGreetingDismissed] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [scriptsActivated, setScriptsActivated] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
   const configuredRef = useRef(false);
+  const openOnReadyRef = useRef(false);
 
+  const ensureBotpressBooted = useCallback((shouldOpenOnReady = false) => {
+    if (shouldOpenOnReady) {
+      openOnReadyRef.current = true;
+      if (!window.botpress) {
+        setIsConnecting(true);
+      }
+    }
+    setScriptsActivated(true);
+    void loadBotpressScriptsOnce();
+  }, []);
+
+  // Defer Botpress script loading until user interaction OR well after initial load/idle
   useEffect(() => {
+    if (scriptsActivated) return;
+
+    const activateOnInteraction = () => {
+      ensureBotpressBooted(false);
+    };
+
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll'];
+    events.forEach((evt) =>
+      window.addEventListener(evt, activateOnInteraction, { once: true, passive: true })
+    );
+
+    const idleTimer = window.setTimeout(() => {
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(() => ensureBotpressBooted(false), { timeout: 2500 });
+      } else {
+        ensureBotpressBooted(false);
+      }
+    }, 6500);
+
+    return () => {
+      window.clearTimeout(idleTimer);
+      events.forEach((evt) => window.removeEventListener(evt, activateOnInteraction));
+    };
+  }, [scriptsActivated, ensureBotpressBooted]);
+
+  // Attach Botpress config & Shadow DOM observers ONLY after scripts are activated
+  useEffect(() => {
+    if (!scriptsActivated) return;
+
     const mascotAbsoluteUrl =
       typeof window !== 'undefined'
-        ? `${window.location.origin}${MASCOT_LOCAL_PATH}`
-        : MASCOT_LOCAL_PATH;
+        ? `${window.location.origin}${SOCIAL_ICON_ASSETS.mascotPng}`
+        : SOCIAL_ICON_ASSETS.mascotPng;
 
     const applyLeftConfig = () => {
       const bp = window.botpress;
@@ -183,15 +267,30 @@ export const BotpressChatbotLauncher: React.FC = () => {
         unsubscribeInit = bp.on('webchat:initialized', () => {
           configuredRef.current = false;
           applyLeftConfig();
-          window.setTimeout(() => injectLeftStylesIntoShadowTrees(setIsOpen), 80);
+          setIsConnecting(false);
+          window.setTimeout(() => {
+            injectLeftStylesIntoShadowTrees(setIsOpen);
+            if (openOnReadyRef.current) {
+              openOnReadyRef.current = false;
+              window.botpress?.open?.();
+              setIsOpen(true);
+            }
+          }, 80);
         });
 
         unsubscribeReady = bp.on('webchat:ready', () => {
           applyLeftConfig();
+          setIsConnecting(false);
           injectLeftStylesIntoShadowTrees(setIsOpen);
+          if (openOnReadyRef.current) {
+            openOnReadyRef.current = false;
+            window.botpress?.open?.();
+            setIsOpen(true);
+          }
         });
 
         unsubscribeVis = bp.on('webchatVisibility', (payload: any) => {
+          setIsConnecting(false);
           if (payload && typeof payload.visibility === 'boolean') {
             setIsOpen(payload.visibility);
           } else {
@@ -204,12 +303,18 @@ export const BotpressChatbotLauncher: React.FC = () => {
         setIsOpen(bp.state === 'opened');
       }
 
+      if (openOnReadyRef.current && bp.open) {
+        openOnReadyRef.current = false;
+        setIsConnecting(false);
+        bp.open();
+        setIsOpen(true);
+      }
+
       return true;
     };
 
     bindBotpressEvents();
 
-    // Poll briefly while external deferred Botpress scripts finish initializing
     let attempts = 0;
     const pollInterval = window.setInterval(() => {
       attempts += 1;
@@ -222,7 +327,6 @@ export const BotpressChatbotLauncher: React.FC = () => {
       }
     }, 250);
 
-    // Keep shadow DOM styles and open/closed state synchronized
     const bodyObserver = new MutationObserver(() => {
       injectLeftStylesIntoShadowTrees((open) => setIsOpen(open));
       if (window.botpress?.state) {
@@ -244,14 +348,15 @@ export const BotpressChatbotLauncher: React.FC = () => {
       unsubscribeVis?.();
       unsubscribeReady?.();
     };
-  }, []);
+  }, [scriptsActivated]);
 
   const handleFallbackToggle = () => {
     const bp = window.botpress;
-    if (!bp) return;
+    if (!bp) {
+      ensureBotpressBooted(true);
+      return;
+    }
 
-    // When toggleChatId is active, Botpress attaches its own native click listener
-    // to #telca-botpress-launcher. Only invoke toggle() directly if not yet bound.
     if (bp.configuration?.toggleChatId !== LAUNCHER_ELEMENT_ID) {
       bp.toggle?.();
     }
@@ -270,22 +375,23 @@ export const BotpressChatbotLauncher: React.FC = () => {
       window.botpress.open();
       setIsOpen(true);
     } else {
-      document.getElementById(LAUNCHER_ELEMENT_ID)?.click();
+      ensureBotpressBooted(true);
     }
   };
 
-  // Only show the greeting box on cursor hover (never auto-popup on its own)
   const calloutVisible = !isOpen && !greetingDismissed && isHovered;
 
   return (
     <div
       className="fixed bottom-4 left-4 sm:bottom-5 sm:left-6 z-[9998] flex items-center gap-2.5 pointer-events-none select-none"
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={() => {
+        setIsHovered(true);
+        ensureBotpressBooted(false);
+      }}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Compact Left-Side Floating Animated Mascot Launcher */}
       <div className="relative pointer-events-auto animate-telca-bot-float">
-        {/* Ambient expanding halo (compositor transform + opacity only) */}
         {!isOpen && (
           <span
             aria-hidden="true"
@@ -293,7 +399,6 @@ export const BotpressChatbotLauncher: React.FC = () => {
           />
         )}
 
-        {/* Slow rotating gradient aura ring */}
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -inset-[2.5px] rounded-full bg-gradient-to-tr from-[#101B35] via-[#356DFF] to-[#38BDF8] transition-opacity duration-300 animate-telca-bot-orbit ${
@@ -305,6 +410,7 @@ export const BotpressChatbotLauncher: React.FC = () => {
           id={LAUNCHER_ELEMENT_ID}
           type="button"
           onClick={handleFallbackToggle}
+          onFocus={() => ensureBotpressBooted(false)}
           aria-label={isOpen ? 'Close Telca Marketing chat assistant' : 'Open Telca Marketing chat assistant'}
           aria-expanded={isOpen}
           className="group relative flex h-[48px] w-[48px] sm:h-[54px] sm:w-[54px] items-center justify-center rounded-full bg-white p-[2.5px] shadow-[0_12px_28px_-6px_rgba(16,27,53,0.4)] ring-2 ring-white/90 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#356DFF]/50 cursor-pointer overflow-hidden"
@@ -317,11 +423,17 @@ export const BotpressChatbotLauncher: React.FC = () => {
             <div className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-to-b from-[#F6F9FF] to-[#EAF1FF] overflow-hidden">
               {!imgError ? (
                 <img
-                  src={MASCOT_LOCAL_PATH}
+                  src={SOCIAL_ICON_ASSETS.mascotWebp}
                   alt="Telca Marketing Chat Assistant"
+                  width={54}
+                  height={54}
+                  decoding="async"
+                  loading="lazy"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
-                  className="h-[92%] w-[92%] object-contain animate-telca-bot-wave transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                  className={`h-[92%] w-[92%] object-contain animate-telca-bot-wave transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${
+                    isConnecting ? 'animate-pulse opacity-80' : ''
+                  }`}
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center rounded-full bg-[#101B35] text-white">
@@ -349,7 +461,7 @@ export const BotpressChatbotLauncher: React.FC = () => {
         >
           <div className="min-w-0">
             <p className="text-[11px] font-bold text-[#101B35] leading-snug whitespace-nowrap">
-              Chat with Telca Guide
+              {isConnecting ? 'Connecting Guide...' : 'Chat with Telca Guide'}
             </p>
             <p className="text-[10px] text-slate-500 leading-snug truncate">
               Click to start a conversation

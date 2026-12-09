@@ -4,7 +4,7 @@ import { caseStudiesData } from '../data/caseStudiesData';
 import { AnimatedSection, StaggerContainer, StaggerItem } from '../components/AnimatedSection';
 import { ArrowRight, Check, X, ShieldAlert } from 'lucide-react';
 import { trackContentView } from '../utils/analytics';
-import { resolveMediaUrl } from '../utils/mediaAssets';
+import { resolveMediaUrl, resolveResponsiveMedia } from '../utils/mediaAssets';
 
 interface WorkPageProps {
   onNavigate: (page: PageId) => void;
@@ -126,12 +126,23 @@ export const WorkPage: React.FC<WorkPageProps> = ({
                 <div>
                   {/* Visual */}
                   <div className="relative h-52 bg-slate-100 overflow-hidden">
-                    <img
-                      src={resolveMediaUrl(project.image)}
-                      alt={project.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      referrerPolicy="no-referrer"
-                    />
+                    {(() => {
+                      const media = resolveResponsiveMedia(project.image);
+                      return (
+                        <img
+                          src={media.src}
+                          srcSet={media.srcSet}
+                          sizes="(max-width: 767px) calc(100vw - 2rem), (max-width: 1023px) 48vw, 32vw"
+                          alt={project.title}
+                          width={640}
+                          height={360}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          referrerPolicy="no-referrer"
+                        />
+                      );
+                    })()}
                     
                     {/* Category & Concept Badges */}
                     <div className="absolute top-3 left-3 bg-[#101B35]/90 text-white text-[10px] font-bold px-2.5 py-1 rounded backdrop-blur-sm">
@@ -217,6 +228,9 @@ export const WorkPage: React.FC<WorkPageProps> = ({
               <img
                 src={resolveMediaUrl(activeModalStudy.image)}
                 alt={activeModalStudy.title}
+                width={1080}
+                height={603}
+                decoding="async"
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
               />

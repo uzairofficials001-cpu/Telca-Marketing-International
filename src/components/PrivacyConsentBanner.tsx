@@ -12,8 +12,7 @@ export const PrivacyConsentBanner: React.FC<PrivacyConsentBannerProps> = ({ onOp
   useEffect(() => {
     const saved = localStorage.getItem('tm_analytics_consent');
     if (saved === null) {
-      // Delay slightly for smooth non-intrusive entrance
-      const timer = setTimeout(() => setVisible(true), 1200);
+      const timer = setTimeout(() => setVisible(true), 2500);
       return () => clearTimeout(timer);
     }
   }, []);
@@ -36,7 +35,7 @@ export const PrivacyConsentBanner: React.FC<PrivacyConsentBannerProps> = ({ onOp
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-[#101B35]/95 backdrop-blur-md text-white p-5 rounded-2xl border border-slate-700/80 shadow-2xl animate-fade-in"
     >
       <div className="flex items-start gap-3">
-        <div className="w-8 h-8 rounded-xl bg-[#356DFF]/20 text-[#356DFF] flex items-center justify-center shrink-0 mt-0.5 border border-[#356DFF]/30">
+        <div className="w-8 h-8 rounded-xl bg-[#356DFF]/20 text-blue-300 flex items-center justify-center shrink-0 mt-0.5 border border-[#356DFF]/30">
           <ShieldCheck className="w-4 h-4" />
         </div>
         <div className="space-y-1 text-xs">
@@ -48,7 +47,7 @@ export const PrivacyConsentBanner: React.FC<PrivacyConsentBannerProps> = ({ onOp
             <button
               type="button"
               onClick={onOpenPrivacy}
-              className="text-[#356DFF] hover:underline font-semibold text-[11px]"
+              className="text-blue-300 hover:text-white hover:underline font-semibold text-[11px]"
             >
               Read our Privacy Policy &rarr;
             </button>

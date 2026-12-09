@@ -4,8 +4,10 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
+  const isBuild = command === 'build';
   return {
+    define: isBuild ? { 'process.env.NODE_ENV': JSON.stringify('production') } : undefined,
     plugins: [
       react(),
       tailwindcss(),
@@ -60,20 +62,39 @@ export default defineConfig(() => {
           type: 'module'
         },
         injectManifest: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          globIgnores: [
+            '**/assets/aistudio/**',
+            '**/images/**',
+            '**/AdminPage*',
+            '**/AdminCharts*',
+            '**/AdminNotifications*',
+            '**/firebase*'
+          ]
         }
       })
     ],
+    build: {
+      cssCodeSplit: true,
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) return 'react-vendor';
+            if (id.includes('lucide-react')) return 'icons-vendor';
+            if (id.includes('@firebase') || id.includes('/firebase/')) return 'firebase-vendor';
+            return undefined;
+          }
+        }
+      }
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

@@ -1,9 +1,11 @@
 /**
  * Telca Marketing First-Party Privacy-Preserving Analytics & Session Tracker
+ * Automatically avoids redundant network requests when running on static hosting.
  */
 
 const SESSION_STORAGE_KEY = 'tm_session_id';
 const CONSENT_STORAGE_KEY = 'tm_analytics_consent';
+let backendAnalyticsSupported: boolean | null = null;
 
 export function getSessionId(): string {
   if (typeof window === 'undefined') return '';
@@ -26,7 +28,7 @@ export function setAnalyticsConsent(accepted: boolean) {
 }
 
 export function initVisitorSession(landingPage?: string) {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || backendAnalyticsSupported === false) return;
   const sessionId = getSessionId();
   const device = window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
   const consentGiven = hasAnalyticsConsent();
@@ -41,7 +43,18 @@ export function initVisitorSession(landingPage?: string) {
       referrer: document.referrer || '',
       consentGiven
     })
-  }).catch(() => {});
+  })
+    .then((res) => {
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        backendAnalyticsSupported = false;
+      } else if (res.ok) {
+        backendAnalyticsSupported = true;
+      }
+    })
+    .catch(() => {
+      backendAnalyticsSupported = false;
+    });
 }
 
 export function trackEvent(
@@ -50,7 +63,7 @@ export function trackEvent(
   label: string,
   metadata?: Record<string, any>
 ) {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || backendAnalyticsSupported === false) return;
   const sessionId = getSessionId();
   const currentPath = window.location.hash || window.location.pathname || '/';
 
@@ -70,7 +83,16 @@ export function trackEvent(
         timestamp: new Date().toISOString()
       }
     })
-  }).catch(() => {});
+  })
+    .then((res) => {
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        backendAnalyticsSupported = false;
+      }
+    })
+    .catch(() => {
+      backendAnalyticsSupported = false;
+    });
 }
 
 export function trackButtonClick(buttonName: string, targetAction?: string, metadata?: Record<string, any>) {
@@ -78,7 +100,7 @@ export function trackButtonClick(buttonName: string, targetAction?: string, meta
 }
 
 export function trackPageTime(page: string, seconds: number) {
-  if (seconds < 2) return; // ignore sub-2s bounces
+  if (seconds < 2) return;
   const formatted = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
   trackEvent('time_spent', `Spent ${formatted} on ${page}`, page, { seconds, formatted });
 }

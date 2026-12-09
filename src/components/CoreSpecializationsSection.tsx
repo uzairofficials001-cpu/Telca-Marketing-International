@@ -190,7 +190,7 @@ export const CoreSpecializationsSection: React.FC<CoreSpecializationsSectionProp
               <div className="rounded-2xl bg-white/[0.05] border border-white/10 p-4 sm:p-5 space-y-4 overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-300">
                   <span className="tracking-wider uppercase text-blue-300">Meta Ads Management</span>
-                  <span className="text-slate-400">Facebook · Instagram</span>
+                  <span className="text-slate-300">Facebook · Instagram</span>
                 </div>
 
                 {/* Architectural SVG Signal & Retargeting Circuit */}
@@ -390,7 +390,7 @@ export const CoreSpecializationsSection: React.FC<CoreSpecializationsSectionProp
 
               {/* Staggered Highlighted Capabilities */}
               <div className="pt-4 border-t border-white/10 space-y-3">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                   Core Capabilities
                 </div>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs text-slate-100">
@@ -582,7 +582,7 @@ export const CoreSpecializationsSection: React.FC<CoreSpecializationsSectionProp
                       >
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                            isActive ? 'text-[#356DFF]' : 'text-slate-400'
+                            isActive ? 'text-[#356DFF]' : 'text-slate-500'
                           }`}
                         />
                         <span className="font-semibold truncate">{stage.label}</span>
@@ -615,7 +615,7 @@ export const CoreSpecializationsSection: React.FC<CoreSpecializationsSectionProp
 
               {/* Staggered Highlighted Capabilities */}
               <div className="pt-4 border-t border-slate-100 space-y-3">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Core Capabilities
                 </div>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs text-slate-700">

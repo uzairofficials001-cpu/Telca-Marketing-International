@@ -13,7 +13,7 @@ import { PageId } from '../types';
 import { servicesData } from '../data/servicesData';
 import { AllServicesDirectorySection } from '../components/AllServicesDirectorySection';
 import { AnimatedSection } from '../components/AnimatedSection';
-import { MEDIA_ASSETS, resolveMediaUrl } from '../utils/mediaAssets';
+import { MEDIA_ASSETS, resolveResponsiveMedia } from '../utils/mediaAssets';
 import { useCmsContent } from '../utils/cmsContent';
 
 interface AllServicesPageProps {
@@ -222,7 +222,9 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
         </AnimatedSection>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {practiceAreas.map((area) => (
+          {practiceAreas.map((area) => {
+            const media = resolveResponsiveMedia(area.image, MEDIA_ASSETS.servicePerformanceAds);
+            return (
             <motion.div
               key={area.id}
               whileHover={shouldReduceMotion ? undefined : { y: -3 }}
@@ -231,8 +233,14 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
               <div>
                 <div className="relative h-44 bg-[#101B35] overflow-hidden">
                   <img
-                    src={resolveMediaUrl(area.image, MEDIA_ASSETS.servicePerformanceAds)}
+                    src={media.src}
+                    srcSet={media.srcSet}
+                    sizes="(max-width: 767px) calc(100vw - 2rem), (max-width: 1023px) 48vw, 32vw"
                     alt={area.title}
+                    width={640}
+                    height={360}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                   />
@@ -273,7 +281,8 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
                 </button>
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
