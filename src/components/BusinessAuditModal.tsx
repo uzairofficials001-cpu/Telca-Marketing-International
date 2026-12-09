@@ -15,11 +15,18 @@ import {
   Phone,
   Layers,
   Target,
-  Clock
+  Clock,
+  MessageCircle
 } from 'lucide-react';
 import { BusinessAuditFormState } from '../types';
 import { getSessionId, trackEvent } from '../utils/analytics';
 import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
+import {
+  buildWhatsAppChatUrl,
+  buildWhatsAppEnquiryMessage,
+  formatWhatsAppDisplay,
+  getActiveWhatsAppNumber
+} from '../utils/whatsapp';
 
 interface BusinessAuditModalProps {
   isOpen: boolean;
@@ -50,6 +57,7 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submissionRef, setSubmissionRef] = useState('');
+  const [whatsappUrl, setWhatsappUrl] = useState('');
   const [serverError, setServerError] = useState('');
 
   useEffect(() => {
@@ -57,6 +65,7 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
       setErrors({});
       setSubmitted(false);
       setSubmissionRef('');
+      setWhatsappUrl('');
       setServerError('');
       trackEvent('form_opened', 'Opened Business Audit Modal', 'Audit Request');
     }
@@ -205,6 +214,18 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
       }
 
       setSubmissionRef(result.referenceId);
+      setWhatsappUrl(
+        result.whatsappForwardUrl ||
+          buildWhatsAppChatUrl(
+            buildWhatsAppEnquiryMessage({
+              referenceId: result.referenceId,
+              fullName: form.fullName,
+              companyName: form.businessName,
+              serviceRequired: form.servicesInterested.join(', '),
+              type: 'business_audit'
+            })
+          )
+      );
       setSubmitted(true);
       trackEvent('form_submitted', 'Submitted Business Audit Request', result.referenceId);
     } catch (err: any) {
@@ -281,7 +302,27 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
                 <p>3. We deliver the report directly to <span className="font-semibold text-navy-800">{form.workEmail}</span> and follow up via WhatsApp.</p>
               </div>
 
-              <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
+              <div className="pt-2 flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
+                <a
+                  href={
+                    whatsappUrl ||
+                    buildWhatsAppChatUrl(
+                      buildWhatsAppEnquiryMessage({
+                        referenceId: submissionRef,
+                        fullName: form.fullName,
+                        companyName: form.businessName,
+                        serviceRequired: form.servicesInterested.join(', '),
+                        type: 'business_audit'
+                      })
+                    )
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold text-sm transition shadow-sm inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Continue on WhatsApp</span>
+                </a>
                 <button
                   type="button"
                   onClick={onClose}
@@ -505,9 +546,22 @@ export const BusinessAuditModal: React.FC<BusinessAuditModalProps> = ({
 
             {/* Pinned Bottom Footer - ALWAYS VISIBLE */}
             <div className="p-4 sm:px-7 sm:py-3.5 bg-slate-50/95 border-t border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0 z-10 shadow-xs">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>Confidential NDA &bull; 100% Free Audit &bull; No obligation</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>Confidential NDA &bull; 100% Free Audit</span>
+                </span>
+                <a
+                  href={buildWhatsAppChatUrl(
+                    `Hello Telca Marketing Team, I'd like a free marketing audit for ${form.businessName || 'my business'}.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp {formatWhatsAppDisplay(getActiveWhatsAppNumber())}</span>
+                </a>
               </div>
 
               <div className="flex items-center gap-2.5 w-full sm:w-auto">

@@ -308,15 +308,24 @@ export function appendStaticAuditLog(
   return updated;
 }
 
+export const DEFAULT_PRIMARY_WHATSAPP_PHONE: NotificationPhoneItem = {
+  id: 'phone_primary_wa',
+  number: '+923374738403',
+  label: 'Telca Official WhatsApp Desk',
+  smsEnabled: false,
+  whatsappEnabled: true,
+  addedAt: '2026-01-01T00:00:00Z'
+};
+
 export function getDefaultNotificationConfig() {
   return {
     pushEnabled: true,
     emailBackupEnabled: true,
     smsEnabled: false,
-    whatsappAlertEnabled: false,
+    whatsappAlertEnabled: true,
     webhookEnabled: false,
     alertWebhookUrl: '',
-    phoneNumbers: [] as NotificationPhoneItem[],
+    phoneNumbers: [DEFAULT_PRIMARY_WHATSAPP_PHONE] as NotificationPhoneItem[],
     categories: {
       consultation: true,
       business_audit: true,
@@ -340,11 +349,14 @@ export function getStaticNotificationConfig() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
+        const parsedPhones = Array.isArray(parsed.phoneNumbers) && parsed.phoneNumbers.length > 0
+          ? parsed.phoneNumbers
+          : [DEFAULT_PRIMARY_WHATSAPP_PHONE];
         return {
           ...defaults,
           ...parsed,
           categories: { ...defaults.categories, ...(parsed.categories || {}) },
-          phoneNumbers: Array.isArray(parsed.phoneNumbers) ? parsed.phoneNumbers : [],
+          phoneNumbers: parsedPhones,
           recipientEmails: Array.isArray(parsed.recipientEmails) && parsed.recipientEmails.length
             ? parsed.recipientEmails
             : [OWNER_ADMIN_EMAIL_CONST]
@@ -615,25 +627,25 @@ export const DEFAULT_SEO_META_TAGS = DEFAULT_CMS_PAGES.map((pg, idx) => ({
 
 export const DEFAULT_SOCIAL_CHANNELS = [
   {
+    id: 'soc_whatsapp',
+    platform: 'whatsapp',
+    name: 'WhatsApp',
+    url: 'https://wa.me/923374738403',
+    handle: '+92 337 4738403',
+    isActive: true,
+    order: 1,
+    clickCount: 164,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
     id: 'soc_linkedin',
     platform: 'linkedin',
     name: 'LinkedIn',
     url: 'https://linkedin.com/company/telcamarketing',
     handle: '@telcamarketing',
     isActive: true,
-    order: 1,
-    clickCount: 142,
-    updatedAt: '2026-10-25T12:00:00Z'
-  },
-  {
-    id: 'soc_x',
-    platform: 'x',
-    name: 'X (Twitter)',
-    url: 'https://x.com/telcamarketing',
-    handle: '@telcamarketing',
-    isActive: true,
     order: 2,
-    clickCount: 98,
+    clickCount: 142,
     updatedAt: '2026-10-25T12:00:00Z'
   },
   {
@@ -664,7 +676,7 @@ export const DEFAULT_SOCIAL_CHANNELS = [
     name: 'YouTube',
     url: 'https://youtube.com/@telcamarketing',
     handle: '@telcamarketing',
-    isActive: true,
+    isActive: false,
     order: 5,
     clickCount: 64,
     updatedAt: '2026-10-25T12:00:00Z'
@@ -675,9 +687,20 @@ export const DEFAULT_SOCIAL_CHANNELS = [
     name: 'TikTok',
     url: 'https://tiktok.com/@telcamarketing',
     handle: '@telcamarketing',
-    isActive: true,
+    isActive: false,
     order: 6,
     clickCount: 178,
+    updatedAt: '2026-10-25T12:00:00Z'
+  },
+  {
+    id: 'soc_x',
+    platform: 'x',
+    name: 'X (Twitter)',
+    url: 'https://x.com/telcamarketing',
+    handle: '@telcamarketing',
+    isActive: false,
+    order: 7,
+    clickCount: 98,
     updatedAt: '2026-10-25T12:00:00Z'
   }
 ];
@@ -766,7 +789,9 @@ export const DEFAULT_SITE_SETTINGS = {
   mission:
     'We help businesses attract the right audience, generate quality leads, increase sales and improve marketing operations through strategic advertising, creative content and intelligent automation.',
   contactEmail: 'inquiries@telcamarketing.com',
-  phone: '+1 (800) 555-TELCA',
+  phone: '+92 337 4738403',
+  whatsappNumber: '+92 337 4738403',
+  whatsappEnabled: true,
   address: 'International Growth Desks: New York · London · Dubai · Sydney',
   announcementBanner: {
     enabled: true,

@@ -41,8 +41,12 @@ import {
   Mail,
   Share2,
   Cpu,
-  Globe
+  Globe,
+  MessageCircle
 } from 'lucide-react';
+import { buildWhatsAppBundleMessage, buildWhatsAppChatUrl } from '../utils/whatsapp';
+import { useCmsContent } from '../utils/cmsContent';
+import { Info, XCircle } from 'lucide-react';
 
 interface PricingPageProps {
   onNavigate: (page: PageId) => void;
@@ -129,6 +133,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   onNavigate,
   onOpenConsultation
 }) => {
+  const { cms } = useCmsContent();
   const shouldReduceMotion = useReducedMotion();
 
   // Navigation tabs within Pricing
@@ -136,6 +141,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   const [activeIndividualCategory, setActiveIndividualCategory] = useState<string>('meta-ads');
   const [individualCategoryFilter, setIndividualCategoryFilter] = useState<'all' | 'paid' | 'social' | 'retention' | 'tech'>('all');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [showAllPricingFaqs, setShowAllPricingFaqs] = useState(false);
 
   // Dynamic Selected Tier State for Each Service Platform (Defaults to 'Growth')
   const [selectedServiceTiers, setSelectedServiceTiers] = useState<Record<string, TierType>>({
@@ -1329,7 +1335,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                   </div>
                 )}
 
-                <div>
+                <div className="space-y-2.5">
                   <motion.button
                     type="button"
                     whileHover={shouldReduceMotion ? undefined : { scale: 1.015 }}
@@ -1341,6 +1347,24 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                     <span>GET MY CUSTOM BUNDLE</span>
                     <ArrowRight className="w-4 h-4" />
                   </motion.button>
+                  {selectedItems.length > 0 && (
+                    <a
+                      href={buildWhatsAppChatUrl(
+                        buildWhatsAppBundleMessage({
+                          selectedServices: selectedItems,
+                          finalMonthlyTotal,
+                          oneTimeTotal,
+                          discountPercentage
+                        })
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-3 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-md flex items-center justify-center gap-2"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Discuss Bundle on WhatsApp</span>
+                    </a>
+                  )}
                   <div className="text-[10px] text-slate-400 text-center mt-2">
                     {isBundleEligible
                       ? '10% recurring bundle discount unlocked • Instant quote enquiry'
@@ -1350,6 +1374,75 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </AnimatedSection>
+      </section>
+
+      {/* =========================================================================
+          5.5 PRICING TRANSPARENCY: INCLUDED VS NOT INCLUDED & AD BUDGET EXPLAINER
+          ========================================================================= */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <AnimatedSection className="bg-white rounded-3xl border border-slate-200/90 p-7 sm:p-10 shadow-sm space-y-8">
+          <div className="max-w-3xl space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#356DFF]">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>Pricing Clarity Before You Commit</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#101B35] tracking-tight">
+              {cms.pricingClarity.adSpendExplainerTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {cms.pricingClarity.adSpendExplainerBody}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="p-5 sm:p-6 rounded-2xl bg-[#F6F8FC] border border-blue-200/70 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
+                1. Telca Management Fee
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                {cms.pricingClarity.managementFeeExplainer}
+              </p>
+            </div>
+            <div className="p-5 sm:p-6 rounded-2xl bg-[#F6F8FC] border border-slate-200/90 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#101B35]">
+                2. Platform Advertising Budget
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                {cms.pricingClarity.adBudgetExplainer}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-slate-100">
+            <div className="space-y-3">
+              <h3 className="text-sm font-extrabold text-[#101B35] uppercase tracking-wider">
+                {cms.pricingClarity.includedTitle}
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-700">
+                {cms.pricingClarity.includedItems.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-sm font-extrabold text-slate-700 uppercase tracking-wider">
+                {cms.pricingClarity.notIncludedTitle}
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
+                {cms.pricingClarity.notIncludedItems.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <XCircle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </AnimatedSection>
@@ -1370,12 +1463,12 @@ export const PricingPage: React.FC<PricingPageProps> = ({
               Frequently Asked Pricing Questions
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Transparent answers regarding ad spend, bundle savings, and contract terms.
+              Key answers on billing, ad spend, and bundles. Open the dropdown below to view all FAQs.
             </p>
           </div>
 
-          <div className="space-y-3">
-            {pricingFaqs.map((faq, idx) => {
+          <div className="space-y-2.5">
+            {pricingFaqs.slice(0, 4).map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div
@@ -1385,7 +1478,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                    className="w-full text-left p-5 flex items-center justify-between gap-4 focus:outline-none hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="w-full text-left p-4 sm:p-5 flex items-center justify-between gap-4 focus:outline-none hover:bg-slate-50 transition-colors cursor-pointer"
                     aria-expanded={isOpen}
                   >
                     <span className="font-bold text-sm text-[#101B35]">
@@ -1404,7 +1497,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                         animate={{ opacity: 1, y: 0 }}
                         exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
                         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="px-5 pb-5 pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100"
+                        className="px-4 sm:px-5 pb-4 pt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100"
                       >
                         {faq.answer}
                       </motion.div>
@@ -1413,6 +1506,72 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                 </div>
               );
             })}
+
+            {pricingFaqs.length > 4 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAllPricingFaqs((prev) => !prev)}
+                  aria-expanded={showAllPricingFaqs}
+                  className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-5 py-3.5 text-xs sm:text-sm font-bold text-[#101B35] flex items-center justify-between gap-3 shadow-xs transition-colors cursor-pointer"
+                >
+                  <span>
+                    {showAllPricingFaqs
+                      ? 'Hide Additional Pricing FAQs'
+                      : `More Pricing FAQs — View All ${pricingFaqs.length} Questions (${pricingFaqs.length - 4} More)`}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#356DFF] shrink-0 transition-transform duration-200 ${
+                      showAllPricingFaqs ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {showAllPricingFaqs && (
+                  <div className="mt-2.5 space-y-2.5">
+                    {pricingFaqs.slice(4).map((faq, offsetIdx) => {
+                      const realIdx = offsetIdx + 4;
+                      const isOpen = openFaqIndex === realIdx;
+                      return (
+                        <div
+                          key={realIdx}
+                          className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-sm hover:border-slate-300 transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setOpenFaqIndex(isOpen ? null : realIdx)}
+                            className="w-full text-left p-4 sm:p-5 flex items-center justify-between gap-4 focus:outline-none hover:bg-slate-50 transition-colors cursor-pointer"
+                            aria-expanded={isOpen}
+                          >
+                            <span className="font-bold text-sm text-[#101B35]">
+                              {faq.question}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-[#356DFF]' : ''
+                              }`}
+                            />
+                          </button>
+                          <AnimatePresence initial={false}>
+                            {isOpen && (
+                              <motion.div
+                                initial={shouldReduceMotion ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                className="px-4 sm:px-5 pb-4 pt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100"
+                              >
+                                {faq.answer}
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </AnimatedSection>
       </section>
@@ -1460,16 +1619,27 @@ export const PricingPage: React.FC<PricingPageProps> = ({
               Book a free discovery call with a senior strategist. We will analyze your customer unit economics and build a transparent quotation aligned with your exact goals.
             </p>
           </div>
-          <motion.button
-            type="button"
-            whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
-            onClick={() => onOpenConsultation()}
-            className={`relative z-10 inline-flex items-center gap-2 px-7 py-4 bg-[#356DFF] hover:bg-blue-500 text-white text-xs font-bold rounded-xl whitespace-nowrap shadow-md shrink-0 cursor-pointer ${btnBase}`}
-          >
-            <span>Book a Free Consultation</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
-          </motion.button>
+          <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
+            <a
+              href={buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like help choosing the right marketing package for my business.')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex items-center gap-2 px-6 py-4 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold rounded-xl whitespace-nowrap shadow-md ${btnBase}`}
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Chat on WhatsApp</span>
+            </a>
+            <motion.button
+              type="button"
+              whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+              onClick={() => onOpenConsultation()}
+              className={`inline-flex items-center gap-2 px-7 py-4 bg-[#356DFF] hover:bg-blue-500 text-white text-xs font-bold rounded-xl whitespace-nowrap shadow-md cursor-pointer ${btnBase}`}
+            >
+              <span>Book a Free Consultation</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
+            </motion.button>
+          </div>
         </AnimatedSection>
       </section>
 

@@ -9,8 +9,10 @@ import {
   ChevronDown, 
   AlertCircle, 
   Check,
-  Layers
+  Layers,
+  MessageCircle
 } from 'lucide-react';
+import { buildWhatsAppChatUrl } from '../utils/whatsapp';
 
 interface ServicePageProps {
   service: ServiceDetail;
@@ -412,10 +414,10 @@ export const ServicePage: React.FC<ServicePageProps> = ({
           <AnimatedSection className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
-                Sample Frameworks
+                Illustrative Strategy Examples
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#101B35] tracking-tight mt-1">
-                Relevant Case Study Placeholders
+                How Campaigns Are Structured (Sample Concepts)
               </h2>
             </div>
             <button
@@ -425,7 +427,7 @@ export const ServicePage: React.FC<ServicePageProps> = ({
               }}
               className="text-xs font-bold text-[#356DFF] hover:text-[#101B35] transition-colors"
             >
-              Browse Full Portfolio &rarr;
+              Browse Concept Frameworks &rarr;
             </button>
           </AnimatedSection>
 
@@ -435,7 +437,7 @@ export const ServicePage: React.FC<ServicePageProps> = ({
                 <div className="h-full bg-white rounded-2xl border border-slate-200/90 p-6 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {item.label}
+                      Sample Concept · {item.label}
                     </span>
                     <span className="text-xs text-slate-400 font-medium">
                       {item.industry}
@@ -446,7 +448,7 @@ export const ServicePage: React.FC<ServicePageProps> = ({
                   </h3>
                   <div className="text-xs text-slate-600 space-y-1">
                     <div><strong>Strategic Approach:</strong> {item.strategy}</div>
-                    <div><strong>Measured Milestone:</strong> {item.metrics}</div>
+                    <div><strong>Target Focus:</strong> {item.metrics}</div>
                   </div>
                 </div>
               </StaggerItem>
@@ -461,13 +463,13 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         <AnimatedSection className="bg-white rounded-3xl border border-slate-200/90 p-8 sm:p-10 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
             <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
-              Structured Package Tiers
+              Clear Fees &amp; Account Ownership
             </div>
             <h3 className="text-xl sm:text-2xl font-bold text-[#101B35]">
-              Package Information for {service.title}
+              Package Options for {service.title}
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Every practice area features Starter, Growth, Scale, and Custom tiers designed to scale as your customer volume grows. Ad spend remains 100% under your direct account ownership.
+              Every service offers clear Starter, Growth, Scale, and Custom options so you can start at a comfortable pace. Ad spend goes directly to platforms, and not every business needs every service at once.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0 w-full md:w-auto">
@@ -556,13 +558,26 @@ export const ServicePage: React.FC<ServicePageProps> = ({
               Let&apos;s build a marketing strategy designed around your business goals.
             </p>
           </div>
-          <button
-            onClick={() => onOpenConsultation(service.title)}
-            className="inline-flex items-center gap-2 px-7 py-4 bg-[#356DFF] hover:bg-blue-600 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all whitespace-nowrap shadow-lg hover:shadow-xl shrink-0"
-          >
-            <span>Let&apos;s Talk About Your Project</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <a
+              href={buildWhatsAppChatUrl(
+                `Hello Telca Marketing Team, I'm interested in ${service.title} and would like to discuss my project.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-6 py-4 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all whitespace-nowrap shadow-md"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Chat on WhatsApp</span>
+            </a>
+            <button
+              onClick={() => onOpenConsultation(service.title)}
+              className="inline-flex items-center gap-2 px-7 py-4 bg-[#356DFF] hover:bg-blue-600 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all whitespace-nowrap shadow-lg hover:shadow-xl"
+            >
+              <span>Let&apos;s Talk About Your Project</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </AnimatedSection>
       </section>
 

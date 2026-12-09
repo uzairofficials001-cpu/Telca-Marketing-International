@@ -103,9 +103,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 transition-all">
+      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 transition-all">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-4 xl:px-6 2xl:px-8">
-          <div className="flex items-center justify-between h-20 gap-2 lg:gap-3 xl:gap-4 2xl:gap-6">
+          <div className="flex items-center justify-between h-20 gap-2 xl:gap-3 2xl:gap-5 min-w-0">
             
             {/* Zone 1: Official Brand Logo */}
             <button
@@ -116,15 +116,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               <img 
                 src={MEDIA_ASSETS.telcaLogoTransparent} 
                 alt="TELCA MARKETING" 
-                className="h-9 sm:h-10 xl:h-11 w-auto max-w-[145px] sm:max-w-[170px] xl:max-w-[190px] object-contain shrink-0 transition-opacity hover:opacity-90"
+                className="h-8 lg:h-8 xl:h-10 w-auto max-w-[120px] sm:max-w-[140px] xl:max-w-[175px] object-contain shrink-0 transition-opacity hover:opacity-90"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = MEDIA_ASSETS.telcaLogoFallback;
                 }}
               />
             </button>
 
-            {/* Zone 2: Navigation Links (Never collapses or overflows into Sign In) */}
-            <nav className="hidden lg:flex items-center gap-1 lg:gap-1.5 xl:gap-3 2xl:gap-4 text-xs xl:text-[13px] 2xl:text-sm font-medium text-slate-700 shrink-0">
+            {/* Zone 2: Navigation Links (Balanced to keep Zone 3 completely inside viewport) */}
+            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1.5 2xl:gap-3 text-[12px] xl:text-[13px] 2xl:text-sm font-medium text-slate-700 min-w-0 shrink">
               <button
                 onClick={() => handleNavClick('home')}
                 className={`hover:text-[#356DFF] transition-colors whitespace-nowrap shrink-0 px-1.5 xl:px-2 py-1 rounded-lg ${
@@ -193,12 +193,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               <button
+                onClick={() => handleNavClick('approach')}
+                className={`hover:text-[#356DFF] transition-colors whitespace-nowrap shrink-0 px-1.5 xl:px-2 py-1 rounded-lg ${
+                  currentPage === 'approach' ? 'text-[#356DFF] font-semibold' : ''
+                }`}
+              >
+                Approach
+              </button>
+
+              <button
                 onClick={() => handleNavClick('pricing')}
                 className={`hover:text-[#356DFF] transition-colors whitespace-nowrap shrink-0 px-1.5 xl:px-2 py-1 rounded-lg ${
                   currentPage === 'pricing' ? 'text-[#356DFF] font-semibold' : ''
                 }`}
               >
-                Pricing &amp; Bundles
+                Pricing<span className="hidden 2xl:inline"> &amp; Bundles</span>
               </button>
 
               <button
@@ -207,7 +216,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   currentPage === 'about' ? 'text-[#356DFF] font-semibold' : ''
                 }`}
               >
-                About Us
+                About
               </button>
 
               <button
@@ -216,7 +225,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   currentPage === 'work' ? 'text-[#356DFF] font-semibold' : ''
                 }`}
               >
-                Our Work
+                Work
               </button>
 
               <button
@@ -225,7 +234,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   currentPage === 'insights' ? 'text-[#356DFF] font-semibold' : ''
                 }`}
               >
-                Insights
+                Resources
               </button>
 
               <button
@@ -239,26 +248,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             </nav>
 
             {/* Zone 3: Authentication & Action Button (Compact and Viewport-Safe) */}
-            <div className="hidden lg:flex items-center gap-1.5 lg:gap-2 xl:gap-2.5 shrink-0">
+            <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0">
               {user ? (
                 /* Compact Logged-in User Account Menu */
-                <div className="relative" ref={userDropdownRef}>
+                <div className="relative shrink-0" ref={userDropdownRef}>
                   <button
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                    className="flex items-center gap-1.5 xl:gap-2 px-2 xl:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors shadow-sm focus:outline-none shrink-0"
+                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors shadow-xs focus:outline-none shrink-0"
                     aria-expanded={userDropdownOpen}
+                    title={user.fullName}
                   >
                     <div className="w-6 h-6 rounded-lg bg-[#101B35] text-white flex items-center justify-center font-bold text-[10px] shrink-0">
                       {user.fullName.charAt(0)}
                     </div>
-                    <span className="max-w-[60px] xl:max-w-[85px] 2xl:max-w-[120px] truncate">
+                    <span className="max-w-[52px] xl:max-w-[78px] truncate">
                       {user.fullName.split(' ')[0]}
                     </span>
-                    {user.role === 'admin' && (
-                      <span className="text-[9px] bg-purple-100 text-purple-800 font-extrabold px-1.5 py-0.5 rounded shrink-0">
-                        ADMIN
-                      </span>
-                    )}
                     <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
                   </button>
 
@@ -348,10 +353,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               {user?.role === 'admin' && (
                 <button
                   onClick={() => handleNavClick('admin')}
-                  className="px-2.5 xl:px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-xs font-bold rounded-xl transition-all shadow-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                  className="px-2 xl:px-2.5 py-1.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-[11px] xl:text-xs font-bold rounded-xl transition-all shadow-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                  title="Open Admin Control Center"
                 >
                   <Shield className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                  <span>Admin Panel</span>
+                  <span>Admin</span>
                 </button>
               )}
 
@@ -359,7 +365,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {onOpenAudit && (
                 <button
                   onClick={onOpenAudit}
-                  className="px-2.5 xl:px-3.5 py-2 border border-slate-300 hover:border-[#356DFF] hover:text-[#356DFF] text-slate-700 text-xs font-semibold rounded-xl transition-all shadow-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                  className="px-2 xl:px-3 py-1.5 xl:py-2 border border-slate-300 hover:border-[#356DFF] hover:text-[#356DFF] text-slate-700 text-[11px] xl:text-xs font-semibold rounded-xl transition-all shadow-xs whitespace-nowrap shrink-0 inline-flex items-center"
                 >
                   <span>Free Audit</span>
                 </button>
@@ -368,7 +374,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Primary Consultation Action Button: Compact & Viewport-Safe */}
               <button
                 onClick={onOpenConsultation}
-                className="px-3 lg:px-3.5 xl:px-4 2xl:px-5 py-2 xl:py-2.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-sm hover:shadow-md whitespace-nowrap shrink-0"
+                className="px-3 xl:px-4 py-2 bg-[#101B35] hover:bg-[#356DFF] text-white text-[11px] xl:text-xs font-bold tracking-wide rounded-xl transition-all shadow-sm hover:shadow-md whitespace-nowrap shrink-0"
               >
                 <span>Free Consultation</span>
               </button>
@@ -526,6 +532,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               <button
+                onClick={() => handleNavClick('approach')}
+                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  currentPage === 'approach' ? 'bg-blue-50 text-[#356DFF]' : 'text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                Our Approach
+              </button>
+
+              <button
                 onClick={() => handleNavClick('pricing')}
                 className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                   currentPage === 'pricing' ? 'bg-blue-50 text-[#356DFF]' : 'text-slate-800 hover:bg-slate-50'
@@ -558,7 +573,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   currentPage === 'insights' ? 'bg-blue-50 text-[#356DFF]' : 'text-slate-800 hover:bg-slate-50'
                 }`}
               >
-                Insights
+                Resources &amp; FAQs
               </button>
 
               <button

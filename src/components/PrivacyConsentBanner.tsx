@@ -33,7 +33,7 @@ export const PrivacyConsentBanner: React.FC<PrivacyConsentBannerProps> = ({ onOp
   return (
     <aside 
       aria-label="Privacy & Cookie Preferences"
-      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-40 bg-[#101B35]/95 backdrop-blur-md text-white p-5 rounded-2xl border border-slate-700/80 shadow-2xl animate-fade-in"
+      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-[#101B35]/95 backdrop-blur-md text-white p-5 rounded-2xl border border-slate-700/80 shadow-2xl animate-fade-in"
     >
       <div className="flex items-start gap-3">
         <div className="w-8 h-8 rounded-xl bg-[#356DFF]/20 text-[#356DFF] flex items-center justify-center shrink-0 mt-0.5 border border-[#356DFF]/30">

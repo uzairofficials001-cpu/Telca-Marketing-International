@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth, FIREBASE_PROJECT_ID } from '../context/AuthContext';
 import { MEDIA_ASSETS, resolveMediaUrl } from '../utils/mediaAssets';
+import { SocialChannelIcon } from '../components/SocialChannelIcon';
+import { AdminCmsSectionsPanel } from '../components/AdminCmsSectionsPanel';
 import { 
   ShieldAlert, 
   LayoutDashboard, 
@@ -67,8 +69,15 @@ import {
   Calendar,
   Upload,
   FolderOpen,
-  Tag
+  Tag,
+  MessageCircle
 } from 'lucide-react';
+import {
+  buildWhatsAppChatUrl,
+  DEFAULT_WHATSAPP_DISPLAY,
+  formatWhatsAppDisplay,
+  setActiveWhatsAppNumber
+} from '../utils/whatsapp';
 import {
   AnimatedCounter,
   AnimatedTrafficLeadChart,
@@ -199,6 +208,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     | 'analytics' 
     | 'notifications'
     | 'pages' 
+    | 'cms-sections'
     | 'services' 
     | 'pricing' 
     | 'bundles' 
@@ -2292,6 +2302,9 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
   // Update Global Settings
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (siteSettings?.whatsappNumber) {
+      setActiveWhatsAppNumber(siteSettings.whatsappNumber);
+    }
     const api = await tryAdminApi('/api/admin/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -2299,6 +2312,9 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
     });
     if (api.handled) {
       if (api.ok) {
+        if (api.data?.settings?.whatsappNumber) {
+          setActiveWhatsAppNumber(api.data.settings.whatsappNumber);
+        }
         showNotification('success', 'Global agency settings saved.');
         loadData();
       } else {
@@ -2309,7 +2325,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
 
     saveStaticStoreValue('settings', siteSettings);
     await syncAdminSettingToFirestore('settings', user?.email || OWNER_ADMIN_EMAIL, siteSettings || {});
-    recordStaticAudit('Global Settings Updated', 'Updated agency contact info, announcement banner & branding settings.');
+    recordStaticAudit('Global Settings Updated', 'Updated agency contact info, WhatsApp desk, announcement banner & branding settings.');
     showNotification('success', 'Global agency settings saved to cloud.');
   };
 
@@ -3716,18 +3732,16 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
             <span className="text-[11px] font-medium hidden md:inline">Enterprise Engine Online</span>
           </div>
 
-          {/* PROMINENT HIGH-CONTRAST "VIEW WEBSITE" BUTTON */}
-          <a
-            href="/#home"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 sm:px-4 py-2 rounded-xl bg-[#356DFF] hover:bg-blue-600 active:scale-95 text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 border border-blue-400/40 group shrink-0"
-            title="Open Live Public Website in a new browser tab"
+          {/* PROMINENT HIGH-CONTRAST "VIEW WEBSITE" BUTTON (same-tab SPA navigation) */}
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="px-3.5 sm:px-4 py-2 rounded-xl bg-[#356DFF] hover:bg-blue-600 active:scale-95 text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 border border-blue-400/40 group shrink-0 cursor-pointer"
+            title="Switch to Public Website in this same page"
           >
             <Globe className="w-4 h-4 text-white group-hover:rotate-12 transition-transform" />
             <span className="tracking-wide">View Website</span>
-            <ExternalLink className="w-3.5 h-3.5 opacity-90 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-          </a>
+          </button>
 
           {/* Current User Card */}
           <div className="hidden sm:flex items-center gap-2 pl-1 border-l border-white/10">
@@ -3778,6 +3792,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                 { id: 'analytics', label: 'Performance Analytics', icon: BarChart3 },
                 { id: 'enquiries', label: 'Leads & Enquiries', icon: Inbox, badge: overviewData?.metrics?.newEnquiries },
                 { id: 'socials', label: 'Social Media Links', icon: Share2 },
+                { id: 'cms-sections', label: 'Trust & Content CMS', icon: Sliders },
                 { id: 'pages', label: 'Pages Management', icon: FolderGit2 },
                 { id: 'services', label: 'Services Management', icon: Layers },
                 { id: 'pricing', label: 'Pricing & Bundles', icon: CreditCard },
@@ -3917,18 +3932,19 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                 </button>
               </div>
 
-              {/* Mobile View Website shortcut */}
+              {/* Mobile View Website shortcut (same-tab SPA navigation) */}
               <div className="pt-3 pb-2">
-                <a
-                  href="/#home"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2 px-3 rounded-xl bg-[#356DFF] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSidebarOpen(false);
+                    onNavigateHome();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-[#356DFF] hover:bg-blue-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
                   <Globe className="w-4 h-4" />
-                  <span>View Live Website</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-                </a>
+                  <span>View Website</span>
+                </button>
               </div>
 
               <div className="space-y-1 py-2 text-xs flex-1">
@@ -3944,6 +3960,7 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                   { id: 'team-delegation', label: 'Team & Delegated Roles', icon: Users },
                   { id: 'backup-restore', label: 'Backup & Restore', icon: Database },
                   { id: 'notification-settings', label: 'Push & Notification Settings', icon: Smartphone },
+                  { id: 'cms-sections', label: 'Trust & Content CMS', icon: Sliders },
                   { id: 'pages', label: 'Pages Management', icon: FolderGit2 },
                   { id: 'services', label: 'Services Management', icon: Layers },
                   { id: 'pricing', label: 'Pricing & Bundles', icon: CreditCard },
@@ -5776,7 +5793,34 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                           {selectedEnquiry.referenceId} — {selectedEnquiry.fullName}
                         </h3>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {selectedEnquiry.phone && (
+                          <a
+                            href={buildWhatsAppChatUrl(
+                              `Hello ${selectedEnquiry.fullName}, thank you for contacting Telca Marketing (Ref: ${selectedEnquiry.referenceId}) regarding ${selectedEnquiry.serviceRequired || 'Marketing Services'}.`,
+                              selectedEnquiry.phone
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold transition-colors flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp Lead</span>
+                          </a>
+                        )}
+                        <a
+                          href={buildWhatsAppChatUrl(
+                            `[TELCA LEAD DOSSIER] Ref: ${selectedEnquiry.referenceId}\nClient: ${selectedEnquiry.fullName} (${selectedEnquiry.companyName})\nEmail: ${selectedEnquiry.businessEmail}\nPhone: ${selectedEnquiry.phone || 'N/A'}\nService: ${selectedEnquiry.serviceRequired || 'General'}\nBudget: ${selectedEnquiry.planPrice || selectedEnquiry.budget || 'N/A'}`,
+                            siteSettings?.whatsappNumber
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition-colors flex items-center gap-1"
+                          title="Send lead dossier to Telca official WhatsApp"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Forward WA</span>
+                        </a>
                         <button
                           onClick={() => setEditingEnquiry({ ...selectedEnquiry })}
                           className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-[#356DFF] text-[#356DFF] hover:text-white text-xs font-bold transition-colors flex items-center gap-1"
@@ -6287,25 +6331,35 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                     Add new pages, edit page headlines, subheadlines, SEO titles and meta descriptions cleanly.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCreatingPage(true);
-                    setEditingPage({
-                      title: '',
-                      slug: '',
-                      heroHeadline: '',
-                      heroSubheadline: '',
-                      seoTitle: '',
-                      seoDescription: '',
-                      isPublished: true
-                    });
-                  }}
-                  className="px-4 py-2.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-sm flex items-center gap-1.5 shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Page</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cms-sections')}
+                    className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#356DFF] border border-blue-200 text-xs font-bold uppercase tracking-wider rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sliders className="w-4 h-4" />
+                    <span>Edit Trust &amp; Educational Sections</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCreatingPage(true);
+                      setEditingPage({
+                        title: '',
+                        slug: '',
+                        heroHeadline: '',
+                        heroSubheadline: '',
+                        seoTitle: '',
+                        seoDescription: '',
+                        isPublished: true
+                      });
+                    }}
+                    className="px-4 py-2.5 bg-[#101B35] hover:bg-[#356DFF] text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-colors shadow-sm flex items-center gap-1.5 shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Page</span>
+                  </button>
+                </div>
               </div>
 
               {pagesList.length === 0 ? (
@@ -6499,6 +6553,17 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                 </div>
               )}
             </div>
+          )}
+
+          {/* MODULE 5B: STRUCTURED WEBSITE CONTENT & TRUST CMS */}
+          {activeTab === 'cms-sections' && (
+            <AdminCmsSectionsPanel
+              token={token}
+              adminEmail={user?.email || OWNER_ADMIN_EMAIL}
+              mediaLibrary={mediaList}
+              onNotify={showNotification}
+              onPreviewOnWebsite={() => onNavigateHome()}
+            />
           )}
 
           {/* MODULE 6: SERVICES MANAGEMENT */}
@@ -8108,10 +8173,38 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                     <label className="block font-semibold text-slate-700 mb-1">Business Phone</label>
                     <input
                       type="text"
-                      value={siteSettings.phone}
+                      value={siteSettings.phone || ''}
                       onChange={(e) => setSiteSettings({ ...siteSettings, phone: e.target.value })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                     />
+                  </div>
+
+                  <div className="sm:col-span-2 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <label className="block font-semibold text-slate-700 flex items-center gap-1.5">
+                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Official WhatsApp Business Number</span>
+                      </label>
+                      <a
+                        href={buildWhatsAppChatUrl('Hello Telca Marketing Team, checking WhatsApp integration.', siteSettings.whatsappNumber || DEFAULT_WHATSAPP_DISPLAY)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Test wa.me Link ({formatWhatsAppDisplay(siteSettings.whatsappNumber || DEFAULT_WHATSAPP_DISPLAY)})</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <input
+                      type="text"
+                      value={siteSettings.whatsappNumber ?? DEFAULT_WHATSAPP_DISPLAY}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, whatsappNumber: e.target.value })}
+                      placeholder="+92 337 4738403"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Used site-wide on floating WhatsApp buttons, enquiry confirmation actions, footer desk, and backend WhatsApp routing.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -10019,26 +10112,31 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                   <span>Live Website Footer Channel Preview</span>
                   <span className="text-emerald-400">{socialChannels.filter(s => s.isActive).length} Active Channels</span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-300">
                   {socialChannels.filter(s => s.isActive).length === 0 ? (
                     <span className="text-slate-400 italic">No active social links visible on the website.</span>
                   ) : (
                     socialChannels
                       .filter(s => s.isActive)
                       .sort((a, b) => (a.order || 0) - (b.order || 0))
-                      .map((soc, idx, arr) => (
-                        <React.Fragment key={soc.id}>
-                          <a
-                            href={soc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="hover:text-white font-semibold inline-flex items-center gap-1"
-                          >
-                            <span>{soc.name}</span>
-                            <ExternalLink className="w-3 h-3 opacity-60" />
-                          </a>
-                          {idx < arr.length - 1 && <span className="text-slate-600">·</span>}
-                        </React.Fragment>
+                      .map((soc) => (
+                        <a
+                          key={soc.id}
+                          href={soc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={soc.name}
+                          className="hover:text-white font-semibold inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors"
+                        >
+                          <SocialChannelIcon
+                            platform={soc.platform}
+                            name={soc.name}
+                            sizeClass="w-5 h-5"
+                            roundedClass="rounded-md"
+                          />
+                          <span>{soc.name}</span>
+                          <ExternalLink className="w-3 h-3 opacity-60" />
+                        </a>
                       ))
                   )}
                 </div>
@@ -10072,8 +10170,18 @@ const AdminPageInner: React.FC<AdminPageProps> = ({ onNavigateHome, onOpenAuth }
                               #{soc.order || 1}
                             </td>
                             <td className="py-3.5 px-4">
-                              <div className="font-bold text-[#101B35]">{soc.name}</div>
-                              <div className="text-[10px] uppercase tracking-wider text-slate-400">{soc.platform}</div>
+                              <div className="flex items-center gap-2.5">
+                                <SocialChannelIcon
+                                  platform={soc.platform}
+                                  name={soc.name}
+                                  sizeClass="w-7 h-7"
+                                  roundedClass="rounded-lg"
+                                />
+                                <div>
+                                  <div className="font-bold text-[#101B35]">{soc.name}</div>
+                                  <div className="text-[10px] uppercase tracking-wider text-slate-400">{soc.platform}</div>
+                                </div>
+                              </div>
                             </td>
                             <td className="py-3.5 px-4 font-mono text-slate-600">
                               {soc.handle || '—'}

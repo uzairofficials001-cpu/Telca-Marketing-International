@@ -582,9 +582,37 @@ async function startServer() {
   // 2. PUBLIC DATA & ANALYTICS TRACKING
   // -------------------------------------------------------------------------
 
+  // Helper: resolve canonical Telca WhatsApp number (+92 337 4738403 default)
+  const resolveOfficialWhatsApp = (db: ReturnType<typeof getDb>) => {
+    const waNotificationPhone = (db.notificationConfig?.phoneNumbers || []).find(
+      (p) => p && p.whatsappEnabled !== false && p.number
+    )?.number;
+    const raw = (
+      db.settings?.whatsappNumber ||
+      waNotificationPhone ||
+      process.env.DEFAULT_WHATSAPP_NUMBER ||
+      '+92 337 4738403'
+    ).trim();
+    const digits = raw.replace(/[^0-9]/g, '') || '923374738403';
+    return {
+      number: digits === '923374738403' ? '+92 337 4738403' : `+${digits}`,
+      e164: `+${digits}`,
+      digits,
+      url: `https://wa.me/${digits}`,
+      enabled: db.settings?.whatsappEnabled !== false
+    };
+  };
+
+  // Dedicated WhatsApp Business Configuration Endpoint
+  app.get('/api/whatsapp/config', (_req: Request, res: Response): void => {
+    const db = getDb();
+    res.json(resolveOfficialWhatsApp(db));
+  });
+
   // Public data payload: powers the public website
   app.get('/api/public/data', (_req: Request, res: Response): void => {
     const db = getDb();
+    const whatsapp = resolveOfficialWhatsApp(db);
     res.json({
       services: db.services.filter((s: any) => s.isPublished !== false),
       pricing: db.pricing,
@@ -598,8 +626,13 @@ async function startServer() {
         description: b.description,
         isDefault: b.isDefault
       })),
+      whatsappNumber: whatsapp.number,
+      whatsappUrl: whatsapp.url,
+      whatsapp,
       settings: {
         ...db.settings,
+        whatsappNumber: whatsapp.number,
+        whatsappEnabled: whatsapp.enabled,
         businessEmails: (db.businessEmails || []).filter(b => b.status === 'active').map(b => ({
           id: b.id,
           email: b.email,
@@ -610,6 +643,7 @@ async function startServer() {
         }))
       },
       pages: db.pages.filter(p => p.isPublished),
+      cmsContent: db.cmsContent || null,
       portfolio: db.portfolio.filter((p: any) => p.isPublished !== false),
       seoMetaTags: (db.seoMetaTags || []).filter(s => s.isActive),
       legalPages: db.legalPages.filter(l => l.isPublished).map(l => ({
@@ -622,6 +656,12 @@ async function startServer() {
         version: l.version
       }))
     });
+  });
+
+  // Public structured website sections & educational trust CMS content
+  app.get('/api/cms-content', (_req: Request, res: Response): void => {
+    const db = getDb();
+    res.json({ cmsContent: db.cmsContent || null });
   });
 
   // Public individual legal page
@@ -1034,11 +1074,24 @@ async function startServer() {
         console.error('Notification dispatch error (non-blocking):', notifErr);
       }
 
+      const whatsapp = resolveOfficialWhatsApp(db);
+      const waSummaryText = [
+        `Hello Telca Marketing Team,`,
+        `Reference ID: ${referenceId}`,
+        `Name: ${newEnquiry.fullName} (${newEnquiry.companyName})`,
+        `Service: ${newEnquiry.serviceRequired}${newEnquiry.selectedPlan ? ` — ${newEnquiry.selectedPlan}` : ''}`,
+        newEnquiry.finalPrice ? `Estimate: $${newEnquiry.finalPrice}/mo` : newEnquiry.budget ? `Budget: ${newEnquiry.budget}` : '',
+        newEnquiry.phone ? `Client WhatsApp: ${newEnquiry.phone}` : ''
+      ].filter(Boolean).join('\n');
+      const whatsappForwardUrl = `${whatsapp.url}?text=${encodeURIComponent(waSummaryText)}`;
+
       res.status(201).json({
         success: true,
         referenceId,
         routedTo: recipientEmail,
         routedDesk,
+        whatsappNumber: whatsapp.number,
+        whatsappForwardUrl,
         message: 'Your enquiry has been received. Our senior strategy team will review it within 1 business day.'
       });
     } catch (err) {
@@ -2185,6 +2238,34 @@ async function startServer() {
     res.json({ success: true });
   });
 
+  // Super Admin Structured Website Content & Trust CMS
+  app.get('/api/admin/cms-content', requireAdmin, (_req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    res.json({ cmsContent: db.cmsContent || null });
+  });
+
+  app.put('/api/admin/cms-content', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
+    const db = getDb();
+    const incoming = req.body?.cmsContent || req.body;
+    if (!incoming || typeof incoming !== 'object' || !incoming.homeHero) {
+      res.status(400).json({ error: 'Valid cmsContent payload is required' });
+      return;
+    }
+
+    db.cmsContent = {
+      ...incoming,
+      updatedAt: new Date().toISOString()
+    };
+    saveDb(db);
+
+    logAudit(
+      'Website Trust & Content CMS Updated',
+      req.user!.email,
+      `Updated structured website sections, FAQs (${Array.isArray(incoming.faqs) ? incoming.faqs.length : 0}), and verified proof settings.`
+    );
+    res.json({ success: true, cmsContent: db.cmsContent });
+  });
+
   // Legal Pages Management
   app.get('/api/admin/legal', requireAdmin, (_req: AuthenticatedRequest, res: Response): void => {
     const db = getDb();
@@ -2699,9 +2780,25 @@ async function startServer() {
   app.put('/api/admin/settings', requireAdmin, (req: AuthenticatedRequest, res: Response): void => {
     const db = getDb();
     db.settings = { ...db.settings, ...req.body };
+
+    // Keep official WhatsApp social channel & notification fallback synced with global whatsappNumber
+    if (req.body?.whatsappNumber) {
+      const digits = String(req.body.whatsappNumber).replace(/[^0-9]/g, '');
+      if (digits.length >= 7) {
+        const displayNum = digits === '923374738403' ? '+92 337 4738403' : `+${digits}`;
+        db.settings.whatsappNumber = displayNum;
+        const waChannel = (db.socialChannels || []).find(c => c.platform === 'whatsapp');
+        if (waChannel) {
+          waChannel.url = `https://wa.me/${digits}`;
+          waChannel.handle = displayNum;
+          waChannel.updatedAt = new Date().toISOString();
+        }
+      }
+    }
+
     saveDb(db);
 
-    logAudit('Global Settings Saved', req.user!.email, 'Global agency contact, banner, and brand settings updated');
+    logAudit('Global Settings Saved', req.user!.email, 'Global agency contact, WhatsApp, banner, and brand settings updated');
     res.json({ success: true, settings: db.settings });
   });
 

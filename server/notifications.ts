@@ -128,6 +128,14 @@ export function getTwilioConfig() {
   return { smsConfigured, whatsappConfigured, accountSid, authToken, fromNumber, whatsappFrom };
 }
 
+export function getWhatsAppCloudConfig() {
+  const accessToken = (process.env.WHATSAPP_CLOUD_TOKEN || '').trim();
+  const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const businessNumber = (process.env.DEFAULT_WHATSAPP_NUMBER || '+923374738403').trim();
+  const configured = Boolean(accessToken && phoneNumberId);
+  return { configured, accessToken, phoneNumberId, businessNumber };
+}
+
 export function isSafeHttpsWebhookUrl(rawUrl: string): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   try {
@@ -161,9 +169,12 @@ export function getNotificationSystemReadiness() {
   const vapid = getVapidConfig();
   const smtp = getSmtpConfig();
   const twilio = getTwilioConfig();
+  const waCloud = getWhatsAppCloudConfig();
   const activeDevices = (db.pushSubscriptions || []).filter(s => s.isActive).length;
   const phoneCount = (db.notificationConfig?.phoneNumbers || []).length;
   const webhookUrl = (db.notificationConfig?.alertWebhookUrl || '').trim();
+  const officialWaRaw = db.settings?.whatsappNumber || waCloud.businessNumber || '+92 337 4738403';
+  const officialWaDigits = officialWaRaw.replace(/[^0-9]/g, '') || '923374738403';
   return {
     vapidConfigured: vapid.configured,
     vapidPublicKey: vapid.configured ? vapid.publicKey : null,
@@ -171,6 +182,9 @@ export function getNotificationSystemReadiness() {
     smtpHost: smtp.host || null,
     twilioConfigured: twilio.smsConfigured,
     twilioWhatsappConfigured: twilio.whatsappConfigured,
+    whatsappCloudConfigured: waCloud.configured,
+    officialWhatsAppNumber: `+${officialWaDigits}`,
+    officialWhatsAppUrl: `https://wa.me/${officialWaDigits}`,
     phoneRecipientsCount: phoneCount,
     webhookConfigured: Boolean(db.notificationConfig?.webhookEnabled && isSafeHttpsWebhookUrl(webhookUrl)),
     activeDeviceCount: activeDevices,
@@ -660,7 +674,25 @@ export async function dispatchAdminNotification(
   };
 
   const twilio = getTwilioConfig();
-  const phoneTargets = (config.phoneNumbers || []).filter(p => p && p.number);
+  const waCloud = getWhatsAppCloudConfig();
+  const defaultWaDigits = (db.settings?.whatsappNumber || waCloud.businessNumber || '+923374738403').replace(/[^0-9]/g, '') || '923374738403';
+  const configuredPhones = (config.phoneNumbers || []).filter(p => p && p.number);
+  const phoneTargets = configuredPhones.length > 0
+    ? configuredPhones
+    : (config.whatsappAlertEnabled
+        ? [{
+            id: 'phone_primary_wa',
+            number: `+${defaultWaDigits}`,
+            label: 'Telca Official WhatsApp Desk',
+            smsEnabled: false,
+            whatsappEnabled: true,
+            addedAt: new Date().toISOString()
+          }]
+        : []);
+
+  const waAlertSummaryText = `[TELCA ${def.label.toUpperCase()}] ${record.customerName}${record.companyName ? ` (${record.companyName})` : ''} · Ref ${record.referenceId}. ${record.message}`.slice(0, 480);
+  const primaryWaDigits = (phoneTargets[0]?.number || defaultWaDigits).replace(/[^0-9]/g, '') || defaultWaDigits;
+  const whatsappDirectLink = `https://wa.me/${primaryWaDigits}?text=${encodeURIComponent(waAlertSummaryText)}`;
 
   if (!config.smsEnabled && !config.whatsappAlertEnabled) {
     smsSummary.status = 'sms_disabled';
@@ -677,22 +709,24 @@ export async function dispatchAdminNotification(
       detail: 'No admin phone numbers saved in Mobile Push & Alert Engine.',
       timestamp: new Date().toISOString()
     });
-  } else if (!twilio.smsConfigured && !twilio.whatsappConfigured) {
-    smsSummary.status = 'twilio_unconfigured';
+  } else if (!twilio.smsConfigured && !twilio.whatsappConfigured && !waCloud.configured) {
+    smsSummary.status = 'whatsapp_link_ready';
     db.notificationDeliveryLogs.unshift({
-      id: `dlog_${Date.now()}_twilio_miss`,
+      id: `dlog_${Date.now()}_wa_ready`,
       notificationId,
       eventId: input.eventId,
       category: input.category,
       channel: 'sms',
-      target: phoneTargets.map(p => p.number).join(', '),
+      target: `WhatsApp +${primaryWaDigits}`,
       status: 'skipped_unconfigured',
-      detail: 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM_NUMBER are not set on the server.',
+      detail: `WhatsApp routing target +${primaryWaDigits} linked (${whatsappDirectLink.slice(0, 72)}...). Add Twilio or Meta Cloud token for unattended background auto-send.`,
       timestamp: new Date().toISOString()
     });
   } else {
-    const authHeader = `Basic ${Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString('base64')}`;
-    const smsText = `[TELCA ${def.label.toUpperCase()}] ${record.customerName}${record.companyName ? ` (${record.companyName})` : ''} · Ref ${record.referenceId}. ${record.message}`.slice(0, 480);
+    const authHeader = twilio.accountSid && twilio.authToken
+      ? `Basic ${Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString('base64')}`
+      : '';
+    const smsText = waAlertSummaryText;
 
     for (const phone of phoneTargets) {
       if (config.smsEnabled && phone.smsEnabled !== false && twilio.smsConfigured) {
@@ -792,7 +826,47 @@ export async function dispatchAdminNotification(
               target: `WhatsApp ${phone.number}`,
               status: 'delivered',
               statusCode: resp.status,
-              detail: `WhatsApp alert dispatched to ${phone.label || phone.number}`,
+              detail: `WhatsApp alert dispatched via Twilio to ${phone.label || phone.number}`,
+              timestamp: new Date().toISOString()
+            });
+          } else {
+            smsSummary.failed += 1;
+          }
+        } catch {
+          smsSummary.failed += 1;
+        }
+      } else if (config.whatsappAlertEnabled && phone.whatsappEnabled && waCloud.configured) {
+        smsSummary.attempted += 1;
+        try {
+          const recipientDigits = phone.number.replace(/[^0-9]/g, '');
+          const resp = await fetch(
+            `https://graph.facebook.com/v20.0/${encodeURIComponent(waCloud.phoneNumberId)}/messages`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${waCloud.accessToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                messaging_product: 'whatsapp',
+                to: recipientDigits,
+                type: 'text',
+                text: { preview_url: false, body: smsText }
+              })
+            }
+          );
+          if (resp.ok) {
+            smsSummary.delivered += 1;
+            db.notificationDeliveryLogs.unshift({
+              id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              notificationId,
+              eventId: input.eventId,
+              category: input.category,
+              channel: 'sms',
+              target: `WhatsApp Cloud +${recipientDigits}`,
+              status: 'delivered',
+              statusCode: resp.status,
+              detail: `WhatsApp Cloud alert delivered to ${phone.label || phone.number}`,
               timestamp: new Date().toISOString()
             });
           } else {
@@ -847,6 +921,8 @@ export async function dispatchAdminNotification(
             customerName: record.customerName,
             companyName: record.companyName || '',
             metadata: record.metadata || {},
+            whatsappNumber: `+${primaryWaDigits}`,
+            whatsappForwardUrl: whatsappDirectLink,
             adminPhones: phoneTargets.map(p => ({ number: p.number, label: p.label })),
             createdAt: record.createdAt
           })

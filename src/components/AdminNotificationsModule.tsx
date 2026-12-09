@@ -1019,7 +1019,7 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
               Add Your Phone Number for Website Enquiry Notifications
             </h2>
             <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-              Enter your mobile/WhatsApp number with country code below (for example <code className="px-1 py-0.5 bg-slate-100 rounded font-mono text-[11px]">+923001234567</code>). When a visitor submits any enquiry form on the website, you get instant alerts via Phone Browser Push (free), SMS/WhatsApp (via Twilio or Automation Webhook), and 1-tap WhatsApp forwarding.
+              Enter your mobile/WhatsApp number with country code below (default: <code className="px-1 py-0.5 bg-slate-100 rounded font-mono text-[11px]">+92 337 4738403</code>). When a visitor submits any enquiry form on the website, you get instant alerts via Phone Browser Push (free), SMS/WhatsApp (via Twilio, Meta Cloud API, or Automation Webhook), and 1-tap WhatsApp forwarding.
             </p>
           </div>
           <button
@@ -1043,7 +1043,7 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
                   type="tel"
                   value={newPhoneInput}
                   onChange={e => setNewPhoneInput(e.target.value)}
-                  placeholder="+92 300 1234567"
+                  placeholder="+92 337 4738403"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#356DFF] text-xs font-mono"
                 />
               </div>
@@ -1125,6 +1125,21 @@ export const AdminNotificationsModule: React.FC<AdminNotificationsModuleProps> =
           {/* Right: SMS / WhatsApp / Webhook Delivery Controls */}
           <div className="lg:col-span-5 space-y-3 bg-slate-50 rounded-xl p-4 border border-slate-200 text-xs">
             <div className="font-extrabold text-[#101B35]">Direct Phone Alert Channels</div>
+
+            <label className="flex items-start justify-between gap-3 p-2.5 rounded-lg bg-white border border-emerald-200 cursor-pointer">
+              <div>
+                <div className="font-bold text-slate-900">WhatsApp Lead Routing &amp; Alerts</div>
+                <p className="text-[11px] text-slate-500">
+                  Routes new website enquiries to +92 337 4738403 (via WhatsApp Cloud API, Twilio, or 1-tap forward link).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={notificationConfig?.whatsappAlertEnabled !== false}
+                onChange={e => setNotificationConfig({ ...notificationConfig, whatsappAlertEnabled: e.target.checked })}
+                className="w-4 h-4 text-emerald-600 rounded mt-0.5"
+              />
+            </label>
 
             <label className="flex items-start justify-between gap-3 p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
               <div>

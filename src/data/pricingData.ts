@@ -1532,39 +1532,47 @@ export const socialCreativeBundle: GrowthBundle = greatValueGrowthBundles[5];
 export const completeBusinessGrowthBundle: GrowthBundle = greatValueGrowthBundles[3];
 
 // =========================================================================
-// 5. PRICING FAQS
+// 5. PRICING FAQS (Top 4 visible upfront; remaining 4 in expandable dropdown)
 // =========================================================================
 export const pricingFaqs: PricingFaq[] = [
   {
     question: 'Can I purchase just one service?',
-    answer: 'Yes. You can choose any individual service package without purchasing a bundle. Many clients begin with a single service, such as Meta Ads, Google Ads, TikTok Ads, Email Marketing, or a specific automation setup.'
-  },
-  {
-    question: 'Why should I choose a bundle?',
-    answer: 'Bundles combine related services and provide a 10% discount on recurring service fees when two or more distinct services are selected. They ensure your advertising, creative assets, social media, and retention channels work together as an integrated engine.'
-  },
-  {
-    question: 'Can I create my own bundle?',
-    answer: 'Yes. Use Make Your Own Bundle to select at least two distinct services and their package tiers. The interactive calculator automatically computes your custom total and applies the 10% discount to all recurring fees.'
+    answer:
+      'Yes. You can book any single service package—such as Meta Ads, Google Ads, Creative Production, or AI Automation—without buying a bundle.'
   },
   {
     question: 'Is advertising spend included in management fees?',
-    answer: 'No. Advertising spend is paid directly by the client to the advertising platforms (Meta, Google, TikTok, LinkedIn, Amazon, Pinterest). Our pricing covers professional strategy, technical setup, copywriting, creative testing, bid calibration, and continuous optimization.'
+    answer:
+      'No. Ad spend is paid directly to Meta, Google, TikTok, or LinkedIn. Our fee covers strategy, tracking, creative testing, and ongoing optimization.'
   },
   {
-    question: 'Are software and third-party API costs included?',
-    answer: 'No. External software subscriptions (e.g. Klaviyo, Shopify, HubSpot), API usage tokens (OpenAI, Anthropic), and domain/hosting charges are separate unless explicitly specified in your custom agreement.'
+    question: 'Why should I choose a bundle?',
+    answer:
+      'Combining two or more services unlocks a 10% recurring discount and aligns your ads, creatives, social media, and email retention under one team.'
   },
   {
     question: 'Can I upgrade or change my tier later?',
-    answer: 'Yes. You can upgrade, change tiers, or add additional channels as your business expands. We provide flexible month-to-month agreements without locking you into rigid long-term contracts.'
+    answer:
+      'Yes. Plans are flexible month-to-month—you can upgrade tiers, swap channels, or add services anytime without rigid long-term contracts.'
+  },
+  {
+    question: 'Can I create my own bundle?',
+    answer:
+      'Yes. Use Make Your Own Bundle above to combine any 2+ services and tiers; the 10% recurring discount applies automatically.'
+  },
+  {
+    question: 'Are software and third-party API costs included?',
+    answer:
+      'No. External software (Shopify, Klaviyo, HubSpot) and AI API usage tokens are billed separately unless explicitly included in a custom agreement.'
   },
   {
     question: 'Do you guarantee results?',
-    answer: 'No professional agency can guarantee specific sales numbers or ROAS, as conversions depend on market conditions, offer strength, product pricing, and sales closing. We guarantee disciplined strategy, rigorous creative testing, transparent weekly reporting, and relentless data-driven optimization.'
+    answer:
+      'No ethical agency guarantees exact sales figures, as conversions depend on market demand and offer pricing. We guarantee disciplined testing, transparent reporting, and data-driven optimization.'
   },
   {
     question: 'Is AI Automation a monthly retainer or one-time project?',
-    answer: 'AI Automation is priced as a one-time setup fee ($299, $699, or $1,499) that includes architecture, testing, deployment, and post-launch support. Ongoing maintenance and monitoring are optional and start from $49/month.'
+    answer:
+      'AI Automation starts as a one-time setup fee ($299, $699, or $1,499) covering build and launch, with optional ongoing maintenance from $49/month.'
   }
 ];

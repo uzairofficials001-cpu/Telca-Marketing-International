@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { getActiveServiceWorkerRegistration } from './pushNotifications';
+import { buildWhatsAppChatUrl, buildWhatsAppEnquiryMessage } from './whatsapp';
 
 export interface EnquiryPayloadInput {
   type: 'consultation' | 'business_audit' | 'plan_enquiry' | 'bundle_enquiry' | 'custom_bundle' | 'contact';
@@ -44,10 +45,11 @@ export interface EnquiryPayloadInput {
 
 export async function submitWebsiteEnquiry(
   payload: EnquiryPayloadInput
-): Promise<{ ok: boolean; referenceId: string; fromCloudOnly?: boolean; error?: string }> {
+): Promise<{ ok: boolean; referenceId: string; whatsappForwardUrl?: string; fromCloudOnly?: boolean; error?: string }> {
   const generatedRef = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
   let backendOk = false;
   let referenceId = generatedRef;
+  let backendWhatsAppUrl = '';
   let backendError = '';
 
   // 1. Attempt Express backend API when running full-stack server
@@ -63,6 +65,9 @@ export async function submitWebsiteEnquiry(
       if (res.ok) {
         backendOk = true;
         referenceId = data.referenceId || data.enquiry?.referenceId || generatedRef;
+        if (typeof data.whatsappForwardUrl === 'string' && data.whatsappForwardUrl) {
+          backendWhatsAppUrl = data.whatsappForwardUrl;
+        }
       } else {
         backendError = data.error || 'Failed submitting enquiry';
       }
@@ -130,9 +135,22 @@ export async function submitWebsiteEnquiry(
   }
 
   if (backendOk || firestoreOk) {
+    const fallbackWhatsAppUrl = buildWhatsAppChatUrl(
+      buildWhatsAppEnquiryMessage({
+        referenceId,
+        fullName: payload.fullName,
+        companyName: payload.companyName || payload.businessName,
+        serviceRequired: payload.serviceRequired || payload.selectedService,
+        selectedPlan: payload.selectedPlan,
+        planPrice: payload.planPrice,
+        budget: payload.budget,
+        type: payload.type
+      })
+    );
     return {
       ok: true,
       referenceId,
+      whatsappForwardUrl: backendWhatsAppUrl || fallbackWhatsAppUrl,
       fromCloudOnly: !backendOk && firestoreOk
     };
   }

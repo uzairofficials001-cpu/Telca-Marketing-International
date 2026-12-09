@@ -17,6 +17,7 @@ import {
 } from '../src/data/pricingData';
 import { insightsArticles } from '../src/data/insightsData';
 import { caseStudiesData } from '../src/data/caseStudiesData';
+import { DEFAULT_CMS_CONTENT } from '../src/data/cmsDefaultContent';
 
 const DB_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DB_DIR, 'db.json');
@@ -442,6 +443,8 @@ export interface DbSchema {
     mission: string;
     contactEmail: string;
     phone: string;
+    whatsappNumber?: string;
+    whatsappEnabled?: boolean;
     address: string;
     announcementBanner: {
       enabled: boolean;
@@ -484,6 +487,7 @@ export interface DbSchema {
   socialIntegrations: DbSocialIntegration[];
   socialChannels?: DbSocialChannel[];
   seoMetaTags?: DbSeoMetaTag[];
+  cmsContent?: any;
 }
 
 function getInitialData(): DbSchema {
@@ -837,7 +841,9 @@ function getInitialData(): DbSchema {
       tagline: 'Turning Marketing Into Measurable Growth.',
       mission: 'We help businesses attract the right audience, generate quality leads, increase sales and improve marketing operations through strategic advertising, creative content and intelligent automation.',
       contactEmail: 'inquiries@telcamarketing.com',
-      phone: '+1 (800) 555-TELCA',
+      phone: '+92 337 4738403',
+      whatsappNumber: '+92 337 4738403',
+      whatsappEnabled: true,
       address: 'International Growth Desks: New York · London · Dubai · Sydney',
       announcementBanner: {
         enabled: true,
@@ -1131,10 +1137,19 @@ function getInitialData(): DbSchema {
       pushEnabled: true,
       emailBackupEnabled: true,
       smsEnabled: false,
-      whatsappAlertEnabled: false,
+      whatsappAlertEnabled: true,
       webhookEnabled: false,
       alertWebhookUrl: '',
-      phoneNumbers: [],
+      phoneNumbers: [
+        {
+          id: 'phone_primary_wa',
+          number: '+923374738403',
+          label: 'Telca Official WhatsApp Desk',
+          smsEnabled: false,
+          whatsappEnabled: true,
+          addedAt: '2026-01-01T00:00:00Z'
+        }
+      ],
       categories: {
         consultation: true,
         business_audit: true,
@@ -1282,6 +1297,10 @@ export function initDb(): DbSchema {
       parsed.seoMetaTags = initial.seoMetaTags;
       modified = true;
     }
+    if (!parsed.cmsContent || !parsed.cmsContent.homeHero) {
+      parsed.cmsContent = DEFAULT_CMS_CONTENT;
+      modified = true;
+    }
     if (!parsed.analyticsEvents) {
       parsed.analyticsEvents = [];
       modified = true;
@@ -1342,6 +1361,23 @@ export function initDb(): DbSchema {
         }
       }
     }
+    if (!parsed.settings) {
+      parsed.settings = initial.settings;
+      modified = true;
+    } else {
+      if (!parsed.settings.whatsappNumber) {
+        parsed.settings.whatsappNumber = '+92 337 4738403';
+        modified = true;
+      }
+      if (typeof parsed.settings.whatsappEnabled !== 'boolean') {
+        parsed.settings.whatsappEnabled = true;
+        modified = true;
+      }
+      if (!parsed.settings.phone || parsed.settings.phone === '+1 (800) 555-TELCA') {
+        parsed.settings.phone = '+92 337 4738403';
+        modified = true;
+      }
+    }
     if (!Array.isArray(parsed.notifications)) {
       parsed.notifications = [];
       modified = true;
@@ -1384,25 +1420,25 @@ export function initDb(): DbSchema {
     if (!parsed.socialChannels || !Array.isArray(parsed.socialChannels) || parsed.socialChannels.length === 0) {
       parsed.socialChannels = [
         {
+          id: 'soc_whatsapp',
+          platform: 'whatsapp',
+          name: 'WhatsApp',
+          url: 'https://wa.me/923374738403',
+          handle: '+92 337 4738403',
+          isActive: true,
+          order: 1,
+          clickCount: 164,
+          updatedAt: new Date().toISOString()
+        },
+        {
           id: 'soc_linkedin',
           platform: 'linkedin',
           name: 'LinkedIn',
           url: 'https://linkedin.com/company/telcamarketing',
           handle: '@telcamarketing',
           isActive: true,
-          order: 1,
-          clickCount: 142,
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'soc_x',
-          platform: 'x',
-          name: 'X (Twitter)',
-          url: 'https://x.com/telcamarketing',
-          handle: '@telcamarketing',
-          isActive: true,
           order: 2,
-          clickCount: 98,
+          clickCount: 142,
           updatedAt: new Date().toISOString()
         },
         {
@@ -1433,7 +1469,7 @@ export function initDb(): DbSchema {
           name: 'YouTube',
           url: 'https://youtube.com/@telcamarketing',
           handle: '@telcamarketing',
-          isActive: true,
+          isActive: false,
           order: 5,
           clickCount: 64,
           updatedAt: new Date().toISOString()
@@ -1444,13 +1480,62 @@ export function initDb(): DbSchema {
           name: 'TikTok',
           url: 'https://tiktok.com/@telcamarketing',
           handle: '@telcamarketing',
-          isActive: true,
+          isActive: false,
           order: 6,
           clickCount: 178,
+          updatedAt: new Date().toISOString()
+        },
+        {
+          id: 'soc_x',
+          platform: 'x',
+          name: 'X (Twitter)',
+          url: 'https://x.com/telcamarketing',
+          handle: '@telcamarketing',
+          isActive: false,
+          order: 7,
+          clickCount: 98,
           updatedAt: new Date().toISOString()
         }
       ];
       modified = true;
+    } else {
+      if (!parsed.socialChannels.some((ch: any) => ch.platform === 'whatsapp')) {
+        parsed.socialChannels.unshift({
+          id: 'soc_whatsapp',
+          platform: 'whatsapp',
+          name: 'WhatsApp',
+          url: 'https://wa.me/923374738403',
+          handle: '+92 337 4738403',
+          isActive: true,
+          order: 1,
+          clickCount: 164,
+          updatedAt: new Date().toISOString()
+        });
+        modified = true;
+      }
+
+      const waCh = parsed.socialChannels.find((ch: any) => ch.id === 'soc_whatsapp' || ch.platform === 'whatsapp');
+      if (waCh && waCh.order === 7) {
+        const orderMap: Record<string, number> = {
+          whatsapp: 1,
+          linkedin: 2,
+          instagram: 3,
+          facebook: 4,
+          youtube: 5,
+          tiktok: 6,
+          x: 7
+        };
+        const activePrimary = new Set(['whatsapp', 'linkedin', 'instagram', 'facebook']);
+        parsed.socialChannels = parsed.socialChannels.map((ch: any) => {
+          const p = (ch.platform || '').toLowerCase();
+          return {
+            ...ch,
+            order: orderMap[p] ?? ch.order,
+            isActive: activePrimary.has(p) ? true : false
+          };
+        });
+        modified = true;
+      }
     }
 
     if (!Array.isArray(parsed.deletedEnquiries)) {
@@ -1459,11 +1544,15 @@ export function initDb(): DbSchema {
     }
 
     if (parsed.notificationConfig && !Array.isArray(parsed.notificationConfig.phoneNumbers)) {
-      parsed.notificationConfig.phoneNumbers = [];
+      parsed.notificationConfig.phoneNumbers = [...(initial.notificationConfig.phoneNumbers || [])];
       parsed.notificationConfig.smsEnabled = Boolean(parsed.notificationConfig.smsEnabled);
-      parsed.notificationConfig.whatsappAlertEnabled = Boolean(parsed.notificationConfig.whatsappAlertEnabled);
+      parsed.notificationConfig.whatsappAlertEnabled = true;
       parsed.notificationConfig.webhookEnabled = Boolean(parsed.notificationConfig.webhookEnabled);
       parsed.notificationConfig.alertWebhookUrl = parsed.notificationConfig.alertWebhookUrl || '';
+      modified = true;
+    } else if (parsed.notificationConfig && Array.isArray(parsed.notificationConfig.phoneNumbers) && parsed.notificationConfig.phoneNumbers.length === 0) {
+      parsed.notificationConfig.phoneNumbers = [...(initial.notificationConfig.phoneNumbers || [])];
+      parsed.notificationConfig.whatsappAlertEnabled = true;
       modified = true;
     }
 
@@ -1500,6 +1589,10 @@ export function initDb(): DbSchema {
       }
     }
 
+    if (!parsed.cmsContent || !parsed.cmsContent.homeHero) {
+      parsed.cmsContent = DEFAULT_CMS_CONTENT;
+      modified = true;
+    }
     if (modified) {
       saveDb(parsed);
     }

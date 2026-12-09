@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, CheckCircle2, ShieldCheck, Send, Sparkles, AlertCircle, ArrowRight } from 'lucide-react';
+import { X, CheckCircle2, ShieldCheck, Send, Sparkles, AlertCircle, MessageCircle } from 'lucide-react';
 import { getSessionId, trackEvent } from '../utils/analytics';
 import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
+import { buildWhatsAppBundleMessage, buildWhatsAppChatUrl } from '../utils/whatsapp';
 
 export interface SelectedServiceItem {
   id: string;
@@ -363,14 +364,34 @@ export const CustomBundleModal: React.FC<CustomBundleModalProps> = ({
                   <span>The custom bundle submission creates an enquiry, not an immediate payment or confirmed purchase.</span>
                 </div>
 
-                <div className="pt-2 flex items-center justify-between border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="text-xs font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    Cancel
-                  </button>
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                    >
+                      Cancel
+                    </button>
+                    {selectedServices.length > 0 && (
+                      <a
+                        href={buildWhatsAppChatUrl(
+                          buildWhatsAppBundleMessage({
+                            selectedServices,
+                            finalMonthlyTotal,
+                            oneTimeTotal,
+                            discountPercentage
+                          })
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Discuss via WhatsApp</span>
+                      </a>
+                    )}
+                  </div>
 
                   <button
                     type="submit"
@@ -448,7 +469,24 @@ export const CustomBundleModal: React.FC<CustomBundleModalProps> = ({
                 A senior growth strategist will review your requirements and send a custom Statement of Work to <span className="font-medium text-slate-800">{businessEmail}</span> within 1 business day.
               </p>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <a
+                  href={buildWhatsAppChatUrl(
+                    buildWhatsAppBundleMessage({
+                      referenceId: submissionRef,
+                      selectedServices,
+                      finalMonthlyTotal,
+                      oneTimeTotal,
+                      discountPercentage
+                    })
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-2.5 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center gap-2 shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Send Bundle Quote on WhatsApp</span>
+                </a>
                 <button
                   onClick={handleReset}
                   className="px-6 py-2.5 bg-[#101B35] text-white text-xs font-semibold rounded-lg hover:bg-[#356DFF] transition-colors"

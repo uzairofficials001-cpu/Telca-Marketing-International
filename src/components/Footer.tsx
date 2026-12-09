@@ -2,6 +2,13 @@ import React from 'react';
 import { PageId } from '../types';
 import { ArrowUpRight, Globe, Shield, Clock } from 'lucide-react';
 import { MEDIA_ASSETS } from '../utils/mediaAssets';
+import { SocialChannelIcon } from './SocialChannelIcon';
+import {
+  buildWhatsAppChatUrl,
+  formatWhatsAppDisplay,
+  getActiveWhatsAppNumber,
+  syncWhatsAppConfigFromServer
+} from '../utils/whatsapp';
 
 interface FooterProps {
   onNavigate: (page: PageId) => void;
@@ -18,6 +25,7 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   const currentYear = new Date().getFullYear();
   const [socials, setSocials] = React.useState<any[]>([]);
+  const [waNumber, setWaNumber] = React.useState<string>(() => getActiveWhatsAppNumber());
 
   React.useEffect(() => {
     fetch('/api/socials')
@@ -28,6 +36,7 @@ export const Footer: React.FC<FooterProps> = ({
         }
       })
       .catch(() => {});
+    void syncWhatsAppConfigFromServer().then((num) => setWaNumber(num));
   }, []);
 
   const handleNav = (page: PageId) => {
@@ -104,6 +113,14 @@ export const Footer: React.FC<FooterProps> = ({
               </li>
               <li>
                 <button
+                  onClick={() => handleNav('approach')}
+                  className="hover:text-white transition-colors"
+                >
+                  Our Approach
+                </button>
+              </li>
+              <li>
+                <button
                   onClick={() => handleNav('pricing')}
                   className="hover:text-white transition-colors"
                 >
@@ -131,7 +148,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => handleNav('insights')}
                   className="hover:text-white transition-colors"
                 >
-                  Insights &amp; Guides
+                  Resources &amp; FAQs
                 </button>
               </li>
               <li>
@@ -244,33 +261,54 @@ export const Footer: React.FC<FooterProps> = ({
                   Official Inquiries via Secure Contact Portal
                 </span>
               </div>
+              <div className="pt-1">
+                <a
+                  href={buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to discuss marketing services.', waNumber)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 hover:text-white text-xs font-semibold transition-colors"
+                >
+                  <SocialChannelIcon platform="whatsapp" sizeClass="w-5 h-5" roundedClass="rounded-md" />
+                  <span>WhatsApp Desk: {formatWhatsAppDisplay(waNumber)}</span>
+                </a>
+              </div>
             </div>
 
             {/* Social Media Channels */}
             <div className="pt-2">
-              <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-3">
                 Connect With Us (Official Channels)
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {(socials.length > 0 ? socials : [
-                  { name: 'LinkedIn', url: 'https://linkedin.com/company/telcamarketing' },
-                  { name: 'X (Twitter)', url: 'https://x.com/telcamarketing' },
-                  { name: 'Instagram', url: 'https://instagram.com/telcamarketing' },
-                  { name: 'Facebook', url: 'https://facebook.com/telcamarketing' },
-                  { name: 'YouTube', url: 'https://youtube.com/@telcamarketing' }
-                ]).map((soc: any, idx: number, arr: any[]) => (
-                  <React.Fragment key={soc.id || soc.name}>
+                  { id: 'soc_whatsapp', platform: 'whatsapp', name: 'WhatsApp', url: buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to learn more about your services.', waNumber) },
+                  { id: 'soc_linkedin', platform: 'linkedin', name: 'LinkedIn', url: 'https://linkedin.com/company/telcamarketing' },
+                  { id: 'soc_instagram', platform: 'instagram', name: 'Instagram', url: 'https://instagram.com/telcamarketing' },
+                  { id: 'soc_facebook', platform: 'facebook', name: 'Facebook', url: 'https://facebook.com/telcamarketing' }
+                ]).map((soc: any) => {
+                  const targetUrl =
+                    (soc.platform || '').toLowerCase() === 'whatsapp'
+                      ? buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to discuss marketing services.', waNumber)
+                      : soc.url;
+                  return (
                     <a
-                      href={soc.url}
+                      key={soc.id || soc.name}
+                      href={targetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="hover:text-white transition-colors"
+                      title={soc.name}
+                      aria-label={soc.name}
+                      className="group inline-flex items-center justify-center rounded-xl p-1 bg-white/10 hover:bg-white/20 ring-1 ring-white/15 hover:ring-white/40 transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#356DFF]"
                     >
-                      {soc.name}
+                      <SocialChannelIcon
+                        platform={soc.platform}
+                        name={soc.name}
+                        sizeClass="w-8 h-8"
+                        roundedClass="rounded-lg"
+                      />
                     </a>
-                    {idx < arr.length - 1 && <span aria-hidden="true" className="text-slate-600">·</span>}
-                  </React.Fragment>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

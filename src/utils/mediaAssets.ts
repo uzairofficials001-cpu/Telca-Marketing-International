@@ -25,6 +25,13 @@ export const MEDIA_ASSETS = {
   telcaLogoFallback,
 } as const;
 
+export const SOCIAL_ICON_ASSETS = {
+  whatsapp: '/assets/aistudio/download__2__d869ead5.png',
+  linkedin: '/assets/aistudio/download__4__7835c4a2.png',
+  instagram: '/assets/aistudio/download_6525f81d.jpg',
+  facebook: '/assets/aistudio/download__1__fa11f91e.png',
+} as const;
+
 const FILENAME_TO_BUNDLED_URL: Record<string, string> = {
   'hero_marketing_growth_1793368523521.jpg': heroMarketingGrowth,
   'about_agency_strategy_1793433704801.jpg': aboutAgencyStrategy,

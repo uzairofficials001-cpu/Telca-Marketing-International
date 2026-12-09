@@ -23,16 +23,20 @@ import { buildWhatsAppForwardUrl, playAlertChime, showLocalDeviceNotification } 
 import { getStaticNotificationConfig } from './data/adminFallbackData';
 import { BellRing, X } from 'lucide-react';
 import { BotpressChatbotLauncher } from './components/BotpressChatbotLauncher';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
+import { DEFAULT_WHATSAPP_E164, syncWhatsAppConfigFromServer } from './utils/whatsapp';
 
 import { HomePage } from './pages/HomePage';
 import { PricingPage } from './pages/PricingPage';
 import { AllServicesPage } from './pages/AllServicesPage';
 import { ServicePage } from './pages/ServicePage';
+import { ApproachPage } from './pages/ApproachPage';
 import { AboutPage } from './pages/AboutPage';
 import { WorkPage } from './pages/WorkPage';
 import { InsightsPage } from './pages/InsightsPage';
 import { ContactPage } from './pages/ContactPage';
 import { AdminPage } from './pages/AdminPage';
+import { setCmsDraftPreview, useCmsContent } from './utils/cmsContent';
 
 function AppContent() {
   // Sync state with URL hash
@@ -41,10 +45,11 @@ function AppContent() {
     const hash = rawHash.split('?')[0];
     if (!hash || hash === 'home') return 'home';
     if (hash === 'services') return 'services';
+    if (hash === 'approach') return 'approach';
     if (hash === 'pricing' || hash === 'bundles') return 'pricing';
     if (hash === 'about') return 'about';
     if (hash === 'work' || hash === 'portfolio') return 'work';
-    if (hash === 'insights' || hash === 'blog') return 'insights';
+    if (hash === 'insights' || hash === 'resources' || hash === 'blog') return 'insights';
     if (hash === 'contact') return 'contact';
     if (hash === 'admin') return 'admin';
 
@@ -75,6 +80,7 @@ function AppContent() {
   // Auth modal state
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  const { isDraftPreview } = useCmsContent();
   const { user } = useAuth();
   const [liveEnquiryAlert, setLiveEnquiryAlert] = useState<{
     referenceId: string;
@@ -138,6 +144,7 @@ function AppContent() {
   // Initialize privacy-respecting visitor session on mount
   useEffect(() => {
     initVisitorSession();
+    void syncWhatsAppConfigFromServer();
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'resetPassword' && params.get('oobCode')) {
       setAuthModalMode('forgot');
@@ -239,6 +246,15 @@ function AppContent() {
       case 'services':
         return (
           <AllServicesPage
+            onNavigate={navigateTo}
+            onOpenConsultation={handleOpenConsultation}
+            onOpenAudit={() => setAuditModalOpen(true)}
+          />
+        );
+
+      case 'approach':
+        return (
+          <ApproachPage
             onNavigate={navigateTo}
             onOpenConsultation={handleOpenConsultation}
             onOpenAudit={() => setAuditModalOpen(true)}
@@ -359,6 +375,26 @@ function AppContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FC] text-[#202A3A]">
+      {isDraftPreview && currentPage !== 'admin' && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-3 z-50">
+          <span>CMS Draft Preview Active — Changes are visible only in this browser session until published.</span>
+          <button
+            type="button"
+            onClick={() => navigateTo('admin')}
+            className="px-3 py-1 rounded-lg bg-[#101B35] text-white hover:bg-[#356DFF] transition-colors cursor-pointer"
+          >
+            Return to Admin CMS
+          </button>
+          <button
+            type="button"
+            onClick={() => setCmsDraftPreview(null)}
+            className="px-3 py-1 rounded-lg bg-white/90 text-slate-900 hover:bg-white transition-colors cursor-pointer"
+          >
+            Exit Preview
+          </button>
+        </div>
+      )}
+
       {/* Navigation Bar (hidden on dedicated admin page for full workspace view) */}
       {currentPage !== 'admin' && (
         <Navbar
@@ -425,6 +461,12 @@ function AppContent() {
       {/* Animated Left-Side Botpress Mascot Chatbot Launcher */}
       <BotpressChatbotLauncher />
 
+      {/* Clean Right-Side Floating WhatsApp Launcher (+92 337 4738403) */}
+      <FloatingWhatsAppButton
+        currentPage={currentPage}
+        hidden={currentPage === 'admin' || isModalActive || Boolean(liveEnquiryAlert)}
+      />
+
       {/* Timed Non-intrusive Visitor Community Popup (45 seconds) */}
       <TimedAuthPopup
         currentRoute={currentPage}
@@ -435,7 +477,7 @@ function AppContent() {
       {/* Live Website Enquiry Alert Toast for Signed-in Owner Admin */}
       {liveEnquiryAlert && user?.role === 'admin' && (() => {
         const savedPhones = getStaticNotificationConfig()?.phoneNumbers || [];
-        const primaryPhone = savedPhones[0]?.number || '';
+        const primaryPhone = savedPhones[0]?.number || DEFAULT_WHATSAPP_E164;
         const waHref = primaryPhone
           ? buildWhatsAppForwardUrl(
               primaryPhone,

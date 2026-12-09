@@ -14,10 +14,17 @@ import {
   Building,
   User,
   Globe,
-  DollarSign
+  DollarSign,
+  MessageCircle
 } from 'lucide-react';
 import { getSessionId, trackEvent } from '../utils/analytics';
 import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
+import {
+  buildWhatsAppChatUrl,
+  buildWhatsAppEnquiryMessage,
+  formatWhatsAppDisplay,
+  getActiveWhatsAppNumber
+} from '../utils/whatsapp';
 
 export interface PlanEnquiryPayload {
   serviceName: string;
@@ -59,6 +66,7 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submissionRef, setSubmissionRef] = useState('');
+  const [whatsappUrl, setWhatsappUrl] = useState('');
   const [serverError, setServerError] = useState('');
 
   useEffect(() => {
@@ -70,6 +78,7 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
       setErrors({});
       setSubmitted(false);
       setSubmissionRef('');
+      setWhatsappUrl('');
       setServerError('');
       if (isOpen) {
         trackEvent('form_opened', 'Opened Plan Enquiry Modal', `${data.serviceName} - ${data.planName}`);
@@ -168,6 +177,20 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
       }
 
       setSubmissionRef(result.referenceId);
+      setWhatsappUrl(
+        result.whatsappForwardUrl ||
+          buildWhatsAppChatUrl(
+            buildWhatsAppEnquiryMessage({
+              referenceId: result.referenceId,
+              fullName: fullName.trim(),
+              companyName: businessName.trim(),
+              serviceRequired: serviceName,
+              selectedPlan: planName,
+              planPrice: priceDisplay,
+              budget
+            })
+          )
+      );
       setSubmitted(true);
       trackEvent(
         'form_submitted',
@@ -284,11 +307,33 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-center">
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <a
+                  href={
+                    whatsappUrl ||
+                    buildWhatsAppChatUrl(
+                      buildWhatsAppEnquiryMessage({
+                        referenceId: submissionRef,
+                        fullName: fullName.trim(),
+                        companyName: businessName.trim(),
+                        serviceRequired: serviceName,
+                        selectedPlan: planName,
+                        planPrice: priceDisplay,
+                        budget
+                      })
+                    )
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto px-6 py-3 bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold rounded-xl transition-all shadow-md text-xs inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Send Package Brief on WhatsApp</span>
+                </a>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-8 py-3 bg-[#101B35] hover:bg-[#356DFF] text-white font-bold rounded-xl transition-all shadow-md text-xs"
+                  className="w-full sm:w-auto px-8 py-3 bg-[#101B35] hover:bg-[#356DFF] text-white font-bold rounded-xl transition-all shadow-md text-xs"
                 >
                   Return to Pricing &amp; Bundles
                 </button>
@@ -468,23 +513,36 @@ export const PlanEnquiryModal: React.FC<PlanEnquiryModalProps> = ({
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-2 flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto px-5 py-2.5 border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold rounded-xl transition-colors text-xs"
+              <div className="pt-2 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5">
+                <a
+                  href={buildWhatsAppChatUrl(
+                    `Hello Telca Marketing Team, I have a question about the ${serviceName} (${planName} - ${priceDisplay}) package.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:underline py-1"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto px-7 py-3 bg-[#101B35] hover:bg-[#356DFF] disabled:bg-slate-400 text-white font-bold rounded-xl transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 text-xs"
-                >
-                  <span>{isSubmitting ? 'Submitting Enquiry...' : 'Submit Plan Enquiry'}</span>
-                  <Send className="w-3.5 h-3.5" />
-                </button>
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Ask via WhatsApp ({formatWhatsAppDisplay(getActiveWhatsAppNumber())})</span>
+                </a>
+                <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={isSubmitting}
+                    className="w-full sm:w-auto px-5 py-2.5 border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold rounded-xl transition-colors text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full sm:w-auto px-7 py-3 bg-[#101B35] hover:bg-[#356DFF] disabled:bg-slate-400 text-white font-bold rounded-xl transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 text-xs"
+                  >
+                    <span>{isSubmitting ? 'Submitting Enquiry...' : 'Submit Plan Enquiry'}</span>
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
             </form>

@@ -5,11 +5,20 @@ import {
   Clock, 
   ShieldCheck, 
   Send,
-  Mail
+  Mail,
+  MessageCircle,
+  ArrowUpRight
 } from 'lucide-react';
 import { AnimatedSection } from '../components/AnimatedSection';
+import { SocialChannelIcon } from '../components/SocialChannelIcon';
 import { getSessionId, trackEvent } from '../utils/analytics';
 import { submitWebsiteEnquiry } from '../utils/enquiryBridge';
+import {
+  buildWhatsAppChatUrl,
+  buildWhatsAppEnquiryMessage,
+  formatWhatsAppDisplay,
+  getActiveWhatsAppNumber
+} from '../utils/whatsapp';
 
 interface ContactPageProps {
   onNavigate: (page: PageId) => void;
@@ -37,6 +46,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submissionRef, setSubmissionRef] = useState('');
+  const [whatsappUrl, setWhatsappUrl] = useState('');
+  const [activeWhatsAppNumber, setActiveWhatsAppNumber] = useState(() => getActiveWhatsAppNumber());
+  const [socialChannels, setSocialChannels] = useState<Array<{
+    id?: string;
+    platform?: string;
+    name: string;
+    url: string;
+  }>>([]);
   const [businessDesks, setBusinessDesks] = useState<Array<{
     id: string;
     email: string;
@@ -50,10 +67,22 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     fetch('/api/public/data')
       .then(res => res.json())
       .then(data => {
+        if (data?.whatsappNumber) {
+          setActiveWhatsAppNumber(data.whatsappNumber);
+        }
         if (data && data.businessEmails && Array.isArray(data.businessEmails)) {
           setBusinessDesks(data.businessEmails);
         } else if (data && data.settings && data.settings.businessEmails) {
           setBusinessDesks(data.settings.businessEmails);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/socials')
+      .then(res => res.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setSocialChannels(data);
         }
       })
       .catch(() => {});
@@ -118,9 +147,37 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         sessionId: getSessionId()
       });
       setSubmissionRef(result.referenceId);
+      setWhatsappUrl(
+        result.whatsappForwardUrl ||
+          buildWhatsAppChatUrl(
+            buildWhatsAppEnquiryMessage({
+              referenceId: result.referenceId,
+              fullName: form.fullName,
+              companyName: form.companyName,
+              serviceRequired: form.serviceRequired,
+              budget: form.budget,
+              type: 'contact'
+            }),
+            activeWhatsAppNumber
+          )
+      );
       trackEvent('form_submitted', 'Submitted Contact Inquiry', `${form.serviceRequired} (${result.referenceId})`);
     } catch {
-      setSubmissionRef(`TM-${Math.floor(100000 + Math.random() * 900000)}`);
+      const fallbackRef = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
+      setSubmissionRef(fallbackRef);
+      setWhatsappUrl(
+        buildWhatsAppChatUrl(
+          buildWhatsAppEnquiryMessage({
+            referenceId: fallbackRef,
+            fullName: form.fullName,
+            companyName: form.companyName,
+            serviceRequired: form.serviceRequired,
+            budget: form.budget,
+            type: 'contact'
+          }),
+          activeWhatsAppNumber
+        )
+      );
     } finally {
       setIsSubmitting(false);
       setSubmitted(true);
@@ -354,8 +411,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     </span>
                   </div>
 
-                  {/* Submit Button */}
-                  <div>
+                  {/* Submit & Direct WhatsApp Row */}
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="submit"
                       disabled={isSubmitting}
@@ -364,6 +421,19 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       <span>{isSubmitting ? 'Submitting Enquiry...' : 'Send My Enquiry'}</span>
                       <Send className="w-3.5 h-3.5" />
                     </button>
+
+                    <a
+                      href={buildWhatsAppChatUrl(
+                        `Hello Telca Marketing Team, I'd like to discuss ${form.serviceRequired || 'Marketing Services'}${form.companyName ? ` for ${form.companyName}` : ''}.`,
+                        activeWhatsAppNumber
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto px-6 py-3.5 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-semibold rounded-xl transition-all shadow-sm inline-flex items-center justify-center gap-2"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Chat Directly on WhatsApp</span>
+                    </a>
                   </div>
 
                 </form>
@@ -413,10 +483,33 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     A strategist will review your objectives and reach out via <span className="text-slate-800 font-medium">{form.businessEmail}</span> within 1 business day.
                   </div>
 
-                  <div>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <a
+                      href={
+                        whatsappUrl ||
+                        buildWhatsAppChatUrl(
+                          buildWhatsAppEnquiryMessage({
+                            referenceId: submissionRef,
+                            fullName: form.fullName,
+                            companyName: form.companyName,
+                            serviceRequired: form.serviceRequired,
+                            budget: form.budget,
+                            type: 'contact'
+                          }),
+                          activeWhatsAppNumber
+                        )
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-6 py-2.5 bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center gap-2 shadow-sm"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Continue on WhatsApp</span>
+                    </a>
                     <button
                       onClick={() => {
                         setSubmitted(false);
+                        setWhatsappUrl('');
                         setForm({
                           fullName: '',
                           businessEmail: '',
@@ -446,10 +539,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             
             <div className="bg-[#101B35] text-white rounded-3xl p-7 shadow-lg space-y-5">
               <div className="text-xs font-bold uppercase tracking-wider text-[#356DFF]">
-                Strategic Standards
+                Business Inquiry Expectations
               </div>
               <h3 className="text-lg font-bold">
-                What to Expect Next
+                What Happens After You Submit
               </h3>
               <ul className="space-y-3 text-xs text-slate-300">
                 <li className="flex items-start gap-2.5">
@@ -457,7 +550,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     1
                   </div>
                   <span>
-                    <strong>Preliminary Audit:</strong> We analyze your industry, competitive landscape, and digital footprint before we meet.
+                    <strong>Preliminary Review:</strong> We look at your website and notes within 1 business day to understand your business context.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -465,7 +558,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     2
                   </div>
                   <span>
-                    <strong>Discovery Call:</strong> A focused 30-minute working session with a marketing strategist—not a high-pressure salesperson.
+                    <strong>Clear Discovery Conversation:</strong> A straightforward 30-minute conversation to discuss options in plain English — no pushy sales pressure.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -473,10 +566,38 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     3
                   </div>
                   <span>
-                    <strong>Actionable Proposal:</strong> A clear, transparent roadmap detailing scope, milestones, and investment.
+                    <strong>Written Recommendations:</strong> Clear scope, separate fee and ad budget expectations, and practical next steps if we are a good fit.
                   </span>
                 </li>
               </ul>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-emerald-200 p-7 shadow-sm space-y-3.5">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
+                <MessageCircle className="w-4 h-4" />
+                <span>Direct WhatsApp Desk</span>
+              </div>
+              <h4 className="text-sm font-bold text-[#101B35]">
+                Instant Strategy Conversation
+              </h4>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Prefer a quick WhatsApp conversation? Connect directly with our senior strategist desk on our official WhatsApp Business line.
+              </p>
+              <a
+                href={buildWhatsAppChatUrl(
+                  'Hello Telca Marketing Team, I would like to speak with a growth strategist regarding my business goals.',
+                  activeWhatsAppNumber
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full px-4 py-3 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold flex items-center justify-between transition-colors shadow-sm"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <SocialChannelIcon platform="whatsapp" sizeClass="w-5 h-5" roundedClass="rounded-md" />
+                  <span>Message {formatWhatsAppDisplay(activeWhatsAppNumber)}</span>
+                </span>
+                <ArrowUpRight className="w-4 h-4 shrink-0" />
+              </a>
             </div>
 
             <div className="bg-white rounded-3xl border border-slate-200/90 p-7 shadow-sm space-y-4">
@@ -552,6 +673,43 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </div>
                 </div>
               )}
+
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Official Social Channels:
+                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {(socialChannels.length > 0 ? socialChannels : [
+                    { id: 'soc_whatsapp', platform: 'whatsapp', name: 'WhatsApp', url: buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to learn more about your services.', activeWhatsAppNumber) },
+                    { id: 'soc_linkedin', platform: 'linkedin', name: 'LinkedIn', url: 'https://linkedin.com/company/telcamarketing' },
+                    { id: 'soc_instagram', platform: 'instagram', name: 'Instagram', url: 'https://instagram.com/telcamarketing' },
+                    { id: 'soc_facebook', platform: 'facebook', name: 'Facebook', url: 'https://facebook.com/telcamarketing' }
+                  ]).map((soc) => {
+                    const targetUrl =
+                      (soc.platform || '').toLowerCase() === 'whatsapp'
+                        ? buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to discuss marketing services.', activeWhatsAppNumber)
+                        : soc.url;
+                    return (
+                      <a
+                        key={soc.id || soc.name}
+                        href={targetUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={soc.name}
+                        aria-label={soc.name}
+                        className="inline-flex items-center justify-center p-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#356DFF]/40 hover:-translate-y-0.5 transition-all shadow-xs"
+                      >
+                        <SocialChannelIcon
+                          platform={soc.platform}
+                          name={soc.name}
+                          sizeClass="w-8 h-8"
+                          roundedClass="rounded-lg"
+                        />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
           </AnimatedSection>
