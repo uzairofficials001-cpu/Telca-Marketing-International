@@ -4,7 +4,8 @@ import { caseStudiesData } from '../data/caseStudiesData';
 import { AnimatedSection, StaggerContainer, StaggerItem } from '../components/AnimatedSection';
 import { ArrowRight, Check, X, ShieldAlert } from 'lucide-react';
 import { trackContentView } from '../utils/analytics';
-import { resolveMediaUrl, resolveResponsiveMedia } from '../utils/mediaAssets';
+import { MEDIA_ASSETS, resolveMediaUrl, resolveResponsiveMedia } from '../utils/mediaAssets';
+import { fetchPublicDataOnce } from '../utils/backendSupport';
 
 interface WorkPageProps {
   onNavigate: (page: PageId) => void;
@@ -29,14 +30,11 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   });
 
   React.useEffect(() => {
-    fetch('/api/public/data')
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.portfolio && Array.isArray(data.portfolio) && data.portfolio.length > 0) {
-          setProjectsList(data.portfolio);
-        }
-      })
-      .catch(() => {});
+    void fetchPublicDataOnce().then((data) => {
+      if (data?.portfolio && Array.isArray(data.portfolio) && data.portfolio.length > 0) {
+        setProjectsList(data.portfolio);
+      }
+    });
   }, []);
 
   const categories = [
@@ -70,7 +68,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
       
       {/* Header */}
       <section className="relative pt-12 sm:pt-16 lg:pt-20">
-        <AnimatedSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <AnimatedSection immediate className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
               <span className="text-[#356DFF]">Agency Portfolio</span>
@@ -117,7 +115,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
       {/* Projects Grid with Staggered Entrance */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <StaggerContainer key={activeFilter} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredProjects.map((project) => (
+          {filteredProjects.map((project, idx) => (
             <StaggerItem key={project.id}>
               <div
                 onClick={() => handleOpenStudy(project)}
@@ -127,7 +125,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
                   {/* Visual */}
                   <div className="relative h-52 bg-slate-100 overflow-hidden">
                     {(() => {
-                      const media = resolveResponsiveMedia(project.image);
+                      const media = resolveResponsiveMedia(project.image, MEDIA_ASSETS.portfolioGrowthCaseStudy);
                       return (
                         <img
                           src={media.src}
@@ -136,8 +134,15 @@ export const WorkPage: React.FC<WorkPageProps> = ({
                           alt={project.title}
                           width={640}
                           height={360}
-                          loading="lazy"
+                          loading={idx < 3 ? 'eager' : 'lazy'}
                           decoding="async"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.dataset.fallbackApplied) return;
+                            img.dataset.fallbackApplied = '1';
+                            img.removeAttribute('srcset');
+                            img.src = MEDIA_ASSETS.portfolioGrowthCaseStudy;
+                          }}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           referrerPolicy="no-referrer"
                         />

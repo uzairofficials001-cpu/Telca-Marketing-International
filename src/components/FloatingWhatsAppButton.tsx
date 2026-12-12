@@ -107,7 +107,6 @@ export const FloatingWhatsAppButton: React.FC<FloatingWhatsAppButtonProps> = ({
                 alt="WhatsApp"
                 width={54}
                 height={54}
-                loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoError(true)}

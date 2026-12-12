@@ -90,7 +90,7 @@ export const ServicePage: React.FC<ServicePageProps> = ({
 
       {/* 1. HERO SECTION & INTRODUCTION */}
       <section className="relative pt-8 sm:pt-12 lg:pt-14">
-        <AnimatedSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <AnimatedSection immediate className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             
             <div className="lg:col-span-7 space-y-6">
@@ -162,7 +162,15 @@ export const ServicePage: React.FC<ServicePageProps> = ({
                   alt={service.title}
                   width={1080}
                   height={720}
+                  loading="eager"
                   decoding="async"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset.fallbackApplied) return;
+                    img.dataset.fallbackApplied = '1';
+                    img.removeAttribute('srcset');
+                    img.src = MEDIA_ASSETS.servicePerformanceAds;
+                  }}
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />

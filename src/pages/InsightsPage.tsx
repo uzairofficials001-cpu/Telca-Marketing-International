@@ -5,6 +5,7 @@ import { Search, Clock, ArrowRight, BookOpen, ChevronDown, Scale } from 'lucide-
 import { AnimatedSection, StaggerContainer, StaggerItem } from '../components/AnimatedSection';
 import { trackContentView } from '../utils/analytics';
 import { useCmsContent } from '../utils/cmsContent';
+import { fetchPublicDataOnce } from '../utils/backendSupport';
 
 interface InsightsPageProps {
   onNavigate: (page: PageId) => void;
@@ -25,14 +26,11 @@ export const InsightsPage: React.FC<InsightsPageProps> = ({
   const [openFaqId, setOpenFaqId] = useState<string | null>(cms.faqs[0]?.id || null);
 
   React.useEffect(() => {
-    fetch('/api/public/data')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.blog && Array.isArray(data.blog) && data.blog.length > 0) {
-          setArticlesList(data.blog);
-        }
-      })
-      .catch(() => {});
+    void fetchPublicDataOnce().then((data) => {
+      if (data?.blog && Array.isArray(data.blog) && data.blog.length > 0) {
+        setArticlesList(data.blog);
+      }
+    });
   }, []);
 
   const categories = [

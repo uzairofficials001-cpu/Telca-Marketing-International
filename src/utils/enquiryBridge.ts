@@ -1,6 +1,7 @@
 import type { OperationType } from '../firebase';
 import { getActiveServiceWorkerRegistration } from './pushNotifications';
 import { buildWhatsAppChatUrl, buildWhatsAppEnquiryMessage } from './whatsapp';
+import { hasExpressBackend } from './backendSupport';
 
 export interface EnquiryPayloadInput {
   type: 'consultation' | 'business_audit' | 'plan_enquiry' | 'bundle_enquiry' | 'custom_bundle' | 'contact';
@@ -45,28 +46,30 @@ export async function submitWebsiteEnquiry(
   let backendWhatsAppUrl = '';
   let backendError = '';
 
-  // 1. Attempt Express backend API when running full-stack server
-  try {
-    const res = await fetch('/api/enquiries', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const data = await res.json();
-      if (res.ok) {
-        backendOk = true;
-        referenceId = data.referenceId || data.enquiry?.referenceId || generatedRef;
-        if (typeof data.whatsappForwardUrl === 'string' && data.whatsappForwardUrl) {
-          backendWhatsAppUrl = data.whatsappForwardUrl;
+  // 1. Attempt Express backend API only when Express backend is running
+  if (await hasExpressBackend()) {
+    try {
+      const res = await fetch('/api/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (res.ok) {
+          backendOk = true;
+          referenceId = data.referenceId || data.enquiry?.referenceId || generatedRef;
+          if (typeof data.whatsappForwardUrl === 'string' && data.whatsappForwardUrl) {
+            backendWhatsAppUrl = data.whatsappForwardUrl;
+          }
+        } else {
+          backendError = data.error || 'Failed submitting enquiry';
         }
-      } else {
-        backendError = data.error || 'Failed submitting enquiry';
       }
+    } catch {
+      // Express server may not be present on static Netlify hosting
     }
-  } catch {
-    // Express server may not be present on static Netlify hosting
   }
 
   // 2. Mirror validated enquiry to Firestore so Admin gets instant live phone notifications on Netlify too

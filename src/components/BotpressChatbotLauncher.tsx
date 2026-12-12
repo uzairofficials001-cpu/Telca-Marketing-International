@@ -428,7 +428,6 @@ export const BotpressChatbotLauncher: React.FC = () => {
                   width={54}
                   height={54}
                   decoding="async"
-                  loading="lazy"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
                   className={`h-[92%] w-[92%] object-contain animate-telca-bot-wave transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${

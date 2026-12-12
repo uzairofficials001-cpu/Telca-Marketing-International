@@ -73,6 +73,8 @@ export function setActiveWhatsAppNumber(phoneNumber?: string | null): string {
   return normalized;
 }
 
+import { hasExpressBackend } from './backendSupport';
+
 let whatsappSyncPromise: Promise<string> | null = null;
 
 export async function syncWhatsAppConfigFromServer(): Promise<string> {
@@ -80,6 +82,9 @@ export async function syncWhatsAppConfigFromServer(): Promise<string> {
   if (whatsappSyncPromise) return whatsappSyncPromise;
 
   whatsappSyncPromise = (async () => {
+    if (!(await hasExpressBackend())) {
+      return getActiveWhatsAppNumber();
+    }
     try {
       const res = await fetch('/api/whatsapp/config');
       const ct = res.headers.get('content-type') || '';

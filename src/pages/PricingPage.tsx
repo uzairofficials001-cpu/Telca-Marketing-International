@@ -22,6 +22,7 @@ import { IndustrySolutionsSection } from '../components/IndustrySolutionsSection
 import { PricingCoreServicesSection } from '../components/PricingCoreServicesSection';
 import { getPackageDetail, PackageDetail } from '../data/packageDetailsData';
 import { trackContentView } from '../utils/analytics';
+import { fetchPublicDataOnce } from '../utils/backendSupport';
 import { 
   Check, 
   ChevronDown, 
@@ -165,14 +166,11 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   const [liveGrowthBundles, setLiveGrowthBundles] = useState(greatValueGrowthBundles);
 
   useEffect(() => {
-    fetch('/api/public/data')
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.bundles?.readyMade && Array.isArray(data.bundles.readyMade) && data.bundles.readyMade.length > 0) {
-          setLiveGrowthBundles(data.bundles.readyMade);
-        }
-      })
-      .catch(() => {});
+    void fetchPublicDataOnce().then((data) => {
+      if (data?.bundles?.readyMade && Array.isArray(data.bundles.readyMade) && data.bundles.readyMade.length > 0) {
+        setLiveGrowthBundles(data.bundles.readyMade);
+      }
+    });
   }, []);
 
   // Support deep-links such as #pricing?service=meta-ads or #pricing?service=google-ads

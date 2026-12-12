@@ -69,7 +69,6 @@ export const SocialChannelIcon: React.FC<SocialChannelIconProps> = ({
           alt={logo.alt}
           width={32}
           height={32}
-          loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}

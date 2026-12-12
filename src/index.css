@@ -130,6 +130,34 @@ body {
   backface-visibility: hidden;
 }
 
+@keyframes telcaDropdownIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes telcaFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-telca-dropdown {
+  animation: telcaDropdownIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-telca-fade {
+  animation: telcaFadeIn 0.2s ease-out forwards;
+}
+
 .animate-telca-bot-callout {
   animation: telcaBotCalloutIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -144,7 +172,9 @@ body {
   .animate-telca-bot-orbit,
   .animate-telca-bot-ripple,
   .animate-telca-bot-callout,
-  .animate-telca-wa-callout {
+  .animate-telca-wa-callout,
+  .animate-telca-dropdown,
+  .animate-telca-fade {
     animation: none !important;
   }
 }

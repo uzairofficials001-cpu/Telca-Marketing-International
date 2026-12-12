@@ -19,6 +19,7 @@ import {
   formatWhatsAppDisplay,
   getActiveWhatsAppNumber
 } from '../utils/whatsapp';
+import { fetchPublicDataOnce, fetchSocialsOnce } from '../utils/backendSupport';
 
 interface ContactPageProps {
   onNavigate: (page: PageId) => void;
@@ -64,28 +65,22 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   }>>([]);
 
   useEffect(() => {
-    fetch('/api/public/data')
-      .then(res => res.json())
-      .then(data => {
-        if (data?.whatsappNumber) {
-          setActiveWhatsAppNumber(data.whatsappNumber);
-        }
-        if (data && data.businessEmails && Array.isArray(data.businessEmails)) {
-          setBusinessDesks(data.businessEmails);
-        } else if (data && data.settings && data.settings.businessEmails) {
-          setBusinessDesks(data.settings.businessEmails);
-        }
-      })
-      .catch(() => {});
+    void fetchPublicDataOnce().then((data) => {
+      if (data?.whatsappNumber) {
+        setActiveWhatsAppNumber(data.whatsappNumber);
+      }
+      if (data?.businessEmails && Array.isArray(data.businessEmails)) {
+        setBusinessDesks(data.businessEmails);
+      } else if (data?.settings?.businessEmails) {
+        setBusinessDesks(data.settings.businessEmails);
+      }
+    });
 
-    fetch('/api/socials')
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setSocialChannels(data);
-        }
-      })
-      .catch(() => {});
+    void fetchSocialsOnce().then((data) => {
+      if (Array.isArray(data) && data.length > 0) {
+        setSocialChannels(data);
+      }
+    });
   }, []);
 
   const serviceOptions = [

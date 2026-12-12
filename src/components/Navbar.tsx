@@ -139,58 +139,61 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
 
               {/* Services Dropdown */}
-              <div className="relative shrink-0" ref={dropdownRef}>
+              <div
+                className="relative shrink-0"
+                ref={dropdownRef}
+                onMouseEnter={() => setServicesOpen(true)}
+                onMouseLeave={() => setServicesOpen(false)}
+              >
                 <button
                   onClick={() => handleNavClick('services')}
-                  onMouseEnter={() => setServicesOpen(true)}
-                  className={`flex items-center gap-1 xl:gap-1.5 hover:text-[#356DFF] transition-colors whitespace-nowrap px-1.5 xl:px-2 py-1 rounded-lg ${
+                  className={`flex items-center gap-1 xl:gap-1.5 hover:text-[#356DFF] transition-colors whitespace-nowrap px-1.5 xl:px-2 py-1.5 rounded-lg ${
                     isServiceActive ? 'text-[#356DFF] font-semibold' : ''
                   }`}
                   aria-expanded={servicesOpen}
                 >
                   <span>Services</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${servicesOpen ? 'rotate-180 text-[#356DFF]' : 'text-slate-400'}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${servicesOpen ? 'rotate-180 text-[#356DFF]' : 'text-slate-600'}`} />
                 </button>
 
                 {servicesOpen && (
-                  <div 
-                    onMouseLeave={() => setServicesOpen(false)}
-                    className="absolute left-0 mt-3 w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
-                  >
-                    <button
-                      onClick={() => handleNavClick('services')}
-                      className={`w-full text-left px-3 py-2.5 mb-1.5 rounded-xl text-xs transition-colors flex items-center justify-between border ${
-                        currentPage === 'services'
-                          ? 'bg-[#356DFF] text-white border-[#356DFF]'
-                          : 'bg-[#F6F8FC] hover:bg-blue-50 text-[#101B35] border-slate-200/80'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-bold">All Services Directory (13)</div>
-                        <div className={`text-[11px] ${currentPage === 'services' ? 'text-blue-100' : 'text-slate-500'}`}>
-                          Meta Ads, Google Ads &amp; all 11 specialized services
+                  <div className="absolute left-0 top-full pt-2.5 w-80 z-50">
+                    <div className="bg-white rounded-2xl shadow-xl border border-slate-100 p-2 animate-telca-dropdown">
+                      <button
+                        onClick={() => handleNavClick('services')}
+                        className={`w-full text-left px-3 py-2.5 mb-1.5 rounded-xl text-xs transition-colors flex items-center justify-between border ${
+                          currentPage === 'services'
+                            ? 'bg-[#356DFF] text-white border-[#356DFF]'
+                            : 'bg-[#F6F8FC] hover:bg-blue-50 text-[#101B35] border-slate-200/80'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-bold">All Services Directory (13)</div>
+                          <div className={`text-[11px] ${currentPage === 'services' ? 'text-blue-100' : 'text-slate-600'}`}>
+                            Meta Ads, Google Ads &amp; all 11 specialized services
+                          </div>
                         </div>
+                        <span className="text-xs font-bold">&rarr;</span>
+                      </button>
+                      <div className="text-[10px] font-bold tracking-wider uppercase text-slate-600 px-3 py-1.5">
+                        5 Core Practice Areas
                       </div>
-                      <span className="text-xs font-bold">&rarr;</span>
-                    </button>
-                    <div className="text-[10px] font-bold tracking-wider uppercase text-slate-400 px-3 py-1.5">
-                      5 Core Practice Areas
-                    </div>
-                    <div className="space-y-1">
-                      {servicesList.map((svc) => (
-                        <button
-                          key={svc.pageId}
-                          onClick={() => handleNavClick(svc.pageId)}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-colors flex flex-col ${
-                            currentPage === svc.pageId
-                              ? 'bg-blue-50 text-[#356DFF]'
-                              : 'hover:bg-slate-50 text-slate-800'
-                          }`}
-                        >
-                          <span className="font-semibold text-slate-900">{svc.name}</span>
-                          <span className="text-[11px] text-slate-500 mt-0.5">{svc.description}</span>
-                        </button>
-                      ))}
+                      <div className="space-y-1">
+                        {servicesList.map((svc) => (
+                          <button
+                            key={svc.pageId}
+                            onClick={() => handleNavClick(svc.pageId)}
+                            className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-colors flex flex-col ${
+                              currentPage === svc.pageId
+                                ? 'bg-blue-50 text-[#356DFF]'
+                                : 'hover:bg-slate-50 text-slate-800'
+                            }`}
+                          >
+                            <span className="font-semibold text-slate-900">{svc.name}</span>
+                            <span className="text-[11px] text-slate-600 mt-0.5">{svc.description}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -268,15 +271,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span className="max-w-[52px] xl:max-w-[78px] truncate">
                       {user.fullName.split(' ')[0]}
                     </span>
-                    <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+                    <ChevronDown className="w-3 h-3 text-slate-600 shrink-0" />
                   </button>
 
                   {userDropdownOpen && (
-                    <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 text-xs animate-in fade-in slide-in-from-top-2 duration-150">
+                    <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 text-xs animate-telca-dropdown">
                       {/* User Info Header */}
                       <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50/50">
                         <div className="font-bold text-slate-900 truncate">{user.fullName}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+                        <div className="text-[11px] text-slate-600 truncate">{user.email}</div>
                       </div>
 
                       {/* Required Menu Items: My Account, Profile, Settings, Sign Out */}
@@ -361,7 +364,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   title="Open Admin Control Center"
                 >
                   <Shield className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                  <span>Admin</span>
+                  <span className="hidden xl:inline">Admin</span>
                 </button>
               )}
 
@@ -378,18 +381,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Primary Consultation Action Button: Compact & Viewport-Safe */}
               <button
                 onClick={onOpenConsultation}
-                className="px-3 xl:px-4 py-2 bg-[#101B35] hover:bg-[#356DFF] text-white text-[11px] xl:text-xs font-bold tracking-wide rounded-xl transition-all shadow-sm hover:shadow-md whitespace-nowrap shrink-0"
+                className="px-2.5 xl:px-4 py-2 bg-[#101B35] hover:bg-[#356DFF] text-white text-[11px] xl:text-xs font-bold tracking-wide rounded-xl transition-all shadow-sm hover:shadow-md whitespace-nowrap shrink-0"
               >
                 <span>Free Consultation</span>
               </button>
             </div>
 
             {/* Mobile Menu Hamburger */}
-            <div className="flex items-center gap-2 lg:hidden">
+            <div className="flex items-center gap-1.5 lg:hidden">
               {user ? (
                 <button
                   onClick={() => openProfileWithTab('profile')}
-                  className="w-8 h-8 rounded-lg bg-[#101B35] text-white flex items-center justify-center font-bold text-xs"
+                  className="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-[#101B35] text-white flex items-center justify-center font-bold text-xs"
                   aria-label="User profile"
                 >
                   {user.fullName.charAt(0)}
@@ -397,7 +400,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <button
                   onClick={() => onOpenAuth('signin')}
-                  className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-[#356DFF]"
+                  className="px-3 py-2 min-h-[40px] inline-flex items-center rounded-lg text-xs font-semibold text-slate-700 hover:text-[#356DFF] hover:bg-slate-50 whitespace-nowrap"
                 >
                   Sign In
                 </button>
@@ -405,8 +408,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-lg text-slate-700 hover:text-[#101B35] hover:bg-slate-100 focus:outline-none"
+                className="min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-700 hover:text-[#101B35] hover:bg-slate-100 focus:outline-none inline-flex items-center justify-center"
                 aria-label="Toggle navigation menu"
+                aria-expanded={mobileMenuOpen}
               >
                 {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6 text-slate-800" />}
               </button>
@@ -417,7 +421,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-4 pb-8 space-y-4 animate-in fade-in duration-200 max-w-full overflow-x-hidden max-h-[calc(100vh-5rem)] overflow-y-auto">
+          <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-4 pb-8 space-y-4 animate-telca-fade max-w-full overflow-x-hidden max-h-[calc(100vh-5rem)] overflow-y-auto">
             {/* Authenticated User Profile Block */}
             {user ? (
               <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80 space-y-3">
@@ -505,7 +509,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               {/* Services Sub-Menu */}
               <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-2 space-y-1">
-                <div className="px-2 pt-1 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                <div className="px-2 pt-1 pb-1 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                   Services
                 </div>
                 <button

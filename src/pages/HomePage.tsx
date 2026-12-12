@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -29,53 +29,12 @@ const IndustrySolutionsSection = lazy(() =>
   import('../components/IndustrySolutionsSection').then((m) => ({ default: m.IndustrySolutionsSection }))
 );
 
-const LazyBelowFoldBlock: React.FC<{
-  anchorIds?: string[];
+const BelowFoldSuspense: React.FC<{
   minHeightClass?: string;
   children: React.ReactNode;
-}> = ({ anchorIds = [], minHeightClass = 'min-h-[420px]', children }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [shouldRender, setShouldRender] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    const hash = window.location.hash;
-    return anchorIds.some((id) => hash.includes(id));
-  });
-
-  useEffect(() => {
-    if (shouldRender) return;
-    const node = containerRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') {
-      setShouldRender(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setShouldRender(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '550px 0px' }
-    );
-    observer.observe(node);
-
-    // Also prefetch quietly on first user scroll/idle so fast scrolling feels instant
-    const idleTimer = window.setTimeout(() => setShouldRender(true), 5000);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(idleTimer);
-    };
-  }, [shouldRender]);
-
-  return (
-    <div ref={containerRef} className={shouldRender ? undefined : minHeightClass}>
-      {shouldRender ? (
-        <Suspense fallback={<div className={minHeightClass} aria-hidden="true" />}>{children}</Suspense>
-      ) : null}
-    </div>
-  );
-};
+}> = ({ minHeightClass = 'min-h-[420px]', children }) => (
+  <Suspense fallback={<div className={minHeightClass} aria-hidden="true" />}>{children}</Suspense>
+);
 
 interface HomePageProps {
   onNavigate: (page: PageId) => void;
@@ -197,16 +156,12 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       case 'businessChallenges':
         return (
-          <LazyBelowFoldBlock
-            key={key}
-            anchorIds={['core-specializations', 'industry-solutions-section']}
-            minHeightClass="min-h-[900px]"
-          >
+          <BelowFoldSuspense key={key} minHeightClass="min-h-[600px]">
             <div className="space-y-20 sm:space-y-24">
               <CoreSpecializationsSection onNavigate={onNavigate} />
               <IndustrySolutionsSection onOpenConsultation={onOpenConsultation} />
             </div>
-          </LazyBelowFoldBlock>
+          </BelowFoldSuspense>
         );
 
       case 'whyChooseTelca':
@@ -882,7 +837,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-5 relative">
+            <div className="lg:col-span-5 relative space-y-3.5">
               <div className="relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-xl bg-white aspect-[1080/603] sm:aspect-auto">
                 <img
                   src={heroMedia.src}
@@ -894,6 +849,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   fetchPriority="high"
                   loading="eager"
                   decoding="sync"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset.fallbackApplied) return;
+                    img.dataset.fallbackApplied = '1';
+                    img.removeAttribute('srcset');
+                    img.src = MEDIA_ASSETS.heroMarketingGrowth;
+                  }}
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />
@@ -922,14 +884,19 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
               </div>
 
-              <div className="hidden sm:flex items-center gap-3 absolute -bottom-5 -left-5 bg-white p-3.5 rounded-xl border border-slate-200 shadow-lg text-xs">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-[#356DFF]">
-                  <LineChart className="w-4 h-4" />
+              <div className="flex items-center justify-between gap-3 bg-white px-4 py-3 rounded-xl border border-slate-200/90 shadow-sm text-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-[#356DFF] shrink-0">
+                    <LineChart className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-[#101B35]">Strategy Before Spending</div>
+                    <div className="text-slate-600 text-[11px]">Clear direction before launch</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-bold text-[#101B35]">Strategy Before Spending</div>
-                  <div className="text-slate-600 text-[11px]">Clear direction before launch</div>
-                </div>
+                <span className="text-[11px] font-semibold text-[#356DFF] whitespace-nowrap hidden sm:inline">
+                  Accountable Growth
+                </span>
               </div>
             </div>
           </div>

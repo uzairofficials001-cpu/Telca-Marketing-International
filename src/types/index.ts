@@ -12,7 +12,13 @@ export type PageId =
   | 'work'
   | 'insights'
   | 'contact'
-  | 'admin';
+  | 'admin'
+  | 'legal-privacy'
+  | 'legal-terms'
+  | 'legal-cookies'
+  | 'legal-refund'
+  | 'legal-disclaimer'
+  | 'legal-custom';
 
 export interface ServiceDetail {
   id: string;

@@ -22,8 +22,6 @@ interface AllServicesPageProps {
   onOpenAudit?: () => void;
 }
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
-
 export const AllServicesPage: React.FC<AllServicesPageProps> = ({
   onNavigate,
   onOpenConsultation,
@@ -46,10 +44,7 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
     <div className="space-y-20 sm:space-y-24 pb-24">
       {/* 1. SERVICES OVERVIEW HERO */}
       <section className="relative pt-12 sm:pt-16 lg:pt-20 overflow-hidden">
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+        <div
           className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6"
         >
           <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#356DFF]">
@@ -93,7 +88,7 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
               <span>Compare Pricing &amp; Bundles</span>
             </button>
           </div>
-        </motion.div>
+        </div>
       </section>
 
       {/* 2. PLAIN-ENGLISH GUIDE: UNDERSTANDING YOUR MARKETING OPTIONS */}
@@ -239,8 +234,15 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
                     alt={area.title}
                     width={640}
                     height={360}
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset.fallbackApplied) return;
+                      img.dataset.fallbackApplied = '1';
+                      img.removeAttribute('srcset');
+                      img.src = MEDIA_ASSETS.servicePerformanceAds;
+                    }}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                   />

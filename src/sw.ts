@@ -47,14 +47,29 @@ interface SwGlobalScope {
 const sw = self as unknown as SwGlobalScope;
 
 cleanupOutdatedCaches();
-precacheAndRoute((self as unknown as SwGlobalScope).__WB_MANIFEST || []);
+const manifestEntries = ((self as unknown as SwGlobalScope).__WB_MANIFEST || []).filter(
+  (entry) => !entry.url.endsWith('.html') && entry.url !== '/'
+);
+precacheAndRoute(manifestEntries);
 
 sw.addEventListener('install', () => {
   void sw.skipWaiting();
 });
 
 sw.addEventListener('activate', (event: SwExtendableEvent) => {
-  event.waitUntil(sw.clients.claim());
+  event.waitUntil(
+    (async () => {
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((key) => !key.startsWith('workbox-precache'))
+            .map((key) => caches.delete(key))
+        );
+      }
+      await sw.clients.claim();
+    })()
+  );
 });
 
 sw.addEventListener('push', (event: SwPushEvent) => {

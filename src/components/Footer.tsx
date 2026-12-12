@@ -10,6 +10,8 @@ import {
   syncWhatsAppConfigFromServer
 } from '../utils/whatsapp';
 
+import { fetchSocialsOnce } from '../utils/backendSupport';
+
 interface FooterProps {
   onNavigate: (page: PageId) => void;
   onOpenConsultation: () => void;
@@ -28,22 +30,21 @@ export const Footer: React.FC<FooterProps> = ({
   const [waNumber, setWaNumber] = React.useState<string>(() => getActiveWhatsAppNumber());
 
   React.useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      fetch('/api/socials')
-        .then(r => {
-          const ct = r.headers.get('content-type') || '';
-          if (!ct.includes('application/json')) return null;
-          return r.json();
-        })
-        .then(data => {
-          if (Array.isArray(data) && data.length > 0) {
-            setSocials(data);
-          }
-        })
-        .catch(() => {});
-      void syncWhatsAppConfigFromServer().then((num) => setWaNumber(num));
+      void fetchSocialsOnce().then((data) => {
+        if (active && Array.isArray(data) && data.length > 0) {
+          setSocials(data);
+        }
+      });
+      void syncWhatsAppConfigFromServer().then((num) => {
+        if (active) setWaNumber(num);
+      });
     }, 1800);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const handleNav = (page: PageId) => {
@@ -64,7 +65,6 @@ export const Footer: React.FC<FooterProps> = ({
                 alt="TELCA MARKETING" 
                 width={150}
                 height={44}
-                loading="lazy"
                 decoding="async"
                 className="h-8 sm:h-9 w-auto object-contain"
                 onError={(e) => {
@@ -73,36 +73,36 @@ export const Footer: React.FC<FooterProps> = ({
               />
             </div>
             
-            <p className="text-sm text-slate-400 max-w-md leading-relaxed">
+            <p className="text-sm text-slate-300 max-w-md leading-relaxed">
               We help businesses attract the right audience, generate quality leads, increase sales and improve their marketing operations through strategic advertising, creative content and intelligent automation.
             </p>
 
-            <div className="pt-2 space-y-2 text-xs text-slate-400">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Brand Philosophy:</span>
+            <div className="pt-2 space-y-2 text-xs text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-slate-300 font-semibold">Brand Philosophy:</span>
                 <span className="text-white font-medium">Your Business. Your Goals. Our Strategy.</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Brand Tagline:</span>
-                <span className="text-slate-300 italic">&ldquo;Turning Marketing Into Measurable Growth.&rdquo;</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-slate-300 font-semibold">Brand Tagline:</span>
+                <span className="text-slate-200 italic">&ldquo;Turning Marketing Into Measurable Growth.&rdquo;</span>
               </div>
             </div>
 
             {/* Target International Markets Notice */}
             <div className="pt-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                <Globe className="w-3.5 h-3.5 text-[#356DFF]" />
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                <Globe className="w-3.5 h-3.5 text-blue-300" />
                 <span>Primary International Markets</span>
               </div>
-              <div className="flex flex-wrap gap-x-2 text-xs text-slate-400">
+              <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-slate-300">
                 <span>United States</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
                 <span>United Kingdom</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
                 <span>United Arab Emirates</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
                 <span>Australia</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
                 <span>International Growth Markets</span>
               </div>
             </div>
@@ -173,7 +173,7 @@ export const Footer: React.FC<FooterProps> = ({
               <li className="pt-2">
                 <button
                   onClick={onOpenConsultation}
-                  className="inline-flex items-center gap-1 text-[#356DFF] hover:text-white font-medium transition-colors"
+                  className="inline-flex items-center gap-1 py-1 text-blue-300 hover:text-white font-medium transition-colors"
                 >
                   <span>Book Consultation</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -183,7 +183,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <li>
                   <button
                     onClick={onOpenAudit}
-                    className="inline-flex items-center gap-1 text-slate-300 hover:text-[#356DFF] font-medium transition-colors"
+                    className="inline-flex items-center gap-1 py-1 text-slate-200 hover:text-blue-300 font-medium transition-colors"
                   >
                     <span>Request Free Audit</span>
                     <ArrowUpRight className="w-3 h-3" />
@@ -255,20 +255,20 @@ export const Footer: React.FC<FooterProps> = ({
             <h2 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
               Client Inquiries
             </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-300 leading-relaxed">
               We respond to all new client inquiries within 1 business day across global time zones.
             </p>
 
             <div className="space-y-2 text-xs">
               <div className="flex items-start gap-2">
-                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span className="text-slate-300">
+                <Clock className="w-3.5 h-3.5 text-slate-300 shrink-0 mt-0.5" />
+                <span className="text-slate-200">
                   Business Hours: Monday – Friday (Global coverage: US, UK, UAE &amp; AU time zones)
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Shield className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="text-slate-300">
+                <Shield className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                <span className="text-slate-200">
                   Official Inquiries via Secure Contact Portal
                 </span>
               </div>
@@ -277,7 +277,7 @@ export const Footer: React.FC<FooterProps> = ({
                   href={buildWhatsAppChatUrl('Hello Telca Marketing Team, I would like to discuss marketing services.', waNumber)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 hover:text-white text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 hover:text-white text-xs font-semibold transition-colors"
                 >
                   <SocialChannelIcon platform="whatsapp" sizeClass="w-5 h-5" roundedClass="rounded-md" />
                   <span>WhatsApp Desk: {formatWhatsAppDisplay(waNumber)}</span>
@@ -287,7 +287,7 @@ export const Footer: React.FC<FooterProps> = ({
 
             {/* Social Media Channels */}
             <div className="pt-2">
-              <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-3">
+              <div className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-3">
                 Connect With Us (Official Channels)
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -328,28 +328,28 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Bar: Legal & Copyright */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-300">
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-300 text-center sm:text-left">
           <div>
             &copy; {currentYear} Telca Marketing. All rights reserved. Registered Performance &amp; Growth Agency.
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 gap-y-2">
             <button
               onClick={() => onOpenLegal('privacy')}
-              className="hover:text-white transition-colors"
+              className="py-1 text-slate-200 hover:text-white transition-colors"
             >
               Privacy Policy
             </button>
-            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span aria-hidden="true" className="text-slate-500">·</span>
             <button
               onClick={() => onOpenLegal('terms')}
-              className="hover:text-slate-300 transition-colors"
+              className="py-1 text-slate-200 hover:text-white transition-colors"
             >
               Terms &amp; Conditions
             </button>
-            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span aria-hidden="true" className="text-slate-500">·</span>
             <button
               onClick={() => handleNav('contact')}
-              className="hover:text-slate-300 transition-colors"
+              className="py-1 text-slate-200 hover:text-white transition-colors"
             >
               Agency Inquiries
             </button>

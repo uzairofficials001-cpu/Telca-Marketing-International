@@ -24,7 +24,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
     <div className="space-y-20 sm:space-y-24 pb-24">
       {/* 1. HERO SECTION */}
       <section className="relative pt-12 sm:pt-16 lg:pt-20">
-        <AnimatedSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <AnimatedSection immediate className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -80,7 +80,14 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                   alt="Telca Marketing team discussing business strategy"
                   width={1080}
                   height={603}
+                  loading="eager"
                   decoding="async"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset.fallbackApplied) return;
+                    img.dataset.fallbackApplied = '1';
+                    img.src = MEDIA_ASSETS.portfolioGrowthCaseStudy;
+                  }}
                   className="w-full h-80 sm:h-96 object-cover"
                   referrerPolicy="no-referrer"
                 />

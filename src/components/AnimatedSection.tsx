@@ -1,25 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 interface AnimatedSectionProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   delay?: number;
   direction?: 'up' | 'down' | 'left' | 'right' | 'none';
+  immediate?: boolean;
   className?: string;
 }
 
 const getInitialTransform = (direction: AnimatedSectionProps['direction']): string => {
   switch (direction) {
     case 'down':
-      return 'translate3d(0, -18px, 0)';
+      return 'translate3d(0, -14px, 0)';
     case 'left':
-      return 'translate3d(18px, 0, 0)';
+      return 'translate3d(14px, 0, 0)';
     case 'right':
-      return 'translate3d(-18px, 0, 0)';
+      return 'translate3d(-14px, 0, 0)';
     case 'none':
       return 'translate3d(0, 0, 0)';
     case 'up':
     default:
-      return 'translate3d(0, 20px, 0)';
+      return 'translate3d(0, 14px, 0)';
   }
 };
 
@@ -28,16 +29,34 @@ const prefersReducedMotion = (): boolean => {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 };
 
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 export const AnimatedSection: React.FC<AnimatedSectionProps> = ({
   children,
   delay = 0,
   direction = 'up',
+  immediate = false,
   className = '',
   style,
   ...props
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState<boolean>(() => prefersReducedMotion());
+  const [visible, setVisible] = useState<boolean>(() => immediate || prefersReducedMotion());
+
+  // Synchronously reveal elements already within or near the initial viewport before paint
+  useIsomorphicLayoutEffect(() => {
+    if (visible) return;
+    const node = ref.current;
+    if (!node || typeof window === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const rect = node.getBoundingClientRect();
+    if (rect.top <= (window.innerHeight || 800) + 220) {
+      setVisible(true);
+    }
+  }, [visible]);
 
   useEffect(() => {
     if (visible) return;
@@ -47,21 +66,35 @@ export const AnimatedSection: React.FC<AnimatedSectionProps> = ({
       return;
     }
 
+    const reveal = () => {
+      setVisible(true);
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
+          if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 250) {
+            reveal();
             observer.unobserve(entry.target);
             break;
           }
         }
       },
-      { rootMargin: '0px 0px -40px 0px', threshold: 0.05 }
+      { rootMargin: '320px 0px 320px 0px', threshold: 0 }
     );
 
     observer.observe(node);
-    return () => observer.disconnect();
+
+    // Safety fallback: ensure no section or image ever remains stuck hidden on any viewport/route
+    const safetyTimer = window.setTimeout(() => {
+      reveal();
+      observer.disconnect();
+    }, 550);
+
+    return () => {
+      window.clearTimeout(safetyTimer);
+      observer.disconnect();
+    };
   }, [visible]);
 
   const initialTransform = getInitialTransform(direction);
@@ -74,9 +107,9 @@ export const AnimatedSection: React.FC<AnimatedSectionProps> = ({
         opacity: visible ? 1 : 0,
         transform: visible ? 'translate3d(0, 0, 0)' : initialTransform,
         transitionProperty: 'opacity, transform',
-        transitionDuration: '550ms',
+        transitionDuration: '480ms',
         transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        transitionDelay: `${Math.round(delay * 1000)}ms`,
+        transitionDelay: visible ? `${Math.round(Math.min(delay, 0.18) * 1000)}ms` : '0ms',
         willChange: visible ? 'auto' : 'opacity, transform',
         ...style
       }}

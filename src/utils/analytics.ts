@@ -1,11 +1,12 @@
 /**
  * Telca Marketing First-Party Privacy-Preserving Analytics & Session Tracker
- * Automatically avoids redundant network requests when running on static hosting.
+ * Checks Express backend capability before firing POST requests to prevent 404 console errors on static hosts.
  */
+
+import { getKnownBackendStatus, hasExpressBackend } from './backendSupport';
 
 const SESSION_STORAGE_KEY = 'tm_session_id';
 const CONSENT_STORAGE_KEY = 'tm_analytics_consent';
-let backendAnalyticsSupported: boolean | null = null;
 
 export function getSessionId(): string {
   if (typeof window === 'undefined') return '';
@@ -28,33 +29,26 @@ export function setAnalyticsConsent(accepted: boolean) {
 }
 
 export function initVisitorSession(landingPage?: string) {
-  if (typeof window === 'undefined' || backendAnalyticsSupported === false) return;
-  const sessionId = getSessionId();
-  const device = window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
-  const consentGiven = hasAnalyticsConsent();
+  if (typeof window === 'undefined' || getKnownBackendStatus() === false) return;
 
-  fetch('/api/analytics/session/start', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId,
-      device,
-      landingPage: landingPage || window.location.hash || '/',
-      referrer: document.referrer || '',
-      consentGiven
-    })
-  })
-    .then((res) => {
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) {
-        backendAnalyticsSupported = false;
-      } else if (res.ok) {
-        backendAnalyticsSupported = true;
-      }
-    })
-    .catch(() => {
-      backendAnalyticsSupported = false;
-    });
+  void hasExpressBackend().then((supported) => {
+    if (!supported) return;
+    const sessionId = getSessionId();
+    const device = window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
+    const consentGiven = hasAnalyticsConsent();
+
+    fetch('/api/analytics/session/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId,
+        device,
+        landingPage: landingPage || window.location.hash || '/',
+        referrer: document.referrer || '',
+        consentGiven
+      })
+    }).catch(() => {});
+  });
 }
 
 export function trackEvent(
@@ -63,36 +57,31 @@ export function trackEvent(
   label: string,
   metadata?: Record<string, any>
 ) {
-  if (typeof window === 'undefined' || backendAnalyticsSupported === false) return;
-  const sessionId = getSessionId();
-  const currentPath = window.location.hash || window.location.pathname || '/';
+  if (typeof window === 'undefined' || getKnownBackendStatus() === false) return;
 
-  fetch('/api/analytics/session/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId,
-      type,
-      action,
-      label,
-      path: currentPath,
-      metadata: {
-        ...metadata,
-        url: window.location.href,
-        screenWidth: window.innerWidth,
-        timestamp: new Date().toISOString()
-      }
-    })
-  })
-    .then((res) => {
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) {
-        backendAnalyticsSupported = false;
-      }
-    })
-    .catch(() => {
-      backendAnalyticsSupported = false;
-    });
+  void hasExpressBackend().then((supported) => {
+    if (!supported) return;
+    const sessionId = getSessionId();
+    const currentPath = window.location.hash || window.location.pathname || '/';
+
+    fetch('/api/analytics/session/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId,
+        type,
+        action,
+        label,
+        path: currentPath,
+        metadata: {
+          ...metadata,
+          url: window.location.href,
+          screenWidth: window.innerWidth,
+          timestamp: new Date().toISOString()
+        }
+      })
+    }).catch(() => {});
+  });
 }
 
 export function trackButtonClick(buttonName: string, targetAction?: string, metadata?: Record<string, any>) {

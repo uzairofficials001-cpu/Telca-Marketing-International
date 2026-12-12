@@ -64,6 +64,8 @@ export default defineConfig(({ command }) => {
         injectManifest: {
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globIgnores: [
+            'index.html',
+            '**/index.html',
             '**/assets/aistudio/**',
             '**/images/**',
             '**/AdminPage*',

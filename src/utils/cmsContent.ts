@@ -3,6 +3,7 @@ import { SiteCmsContent } from '../types';
 import { DEFAULT_CMS_CONTENT } from '../data/cmsDefaultContent';
 import { loadAdminSettingFromFirestore, syncAdminSettingToFirestore } from './enquiryBridge';
 import { getStaticPages } from '../data/adminFallbackData';
+import { hasExpressBackend } from './backendSupport';
 
 const CMS_CACHE_KEY = 'telca_cms_content_cache_v1';
 const CMS_DRAFT_PREVIEW_KEY = 'telca_cms_draft_preview_v1';
@@ -22,7 +23,11 @@ function deepMergeCms(incoming: Partial<SiteCmsContent> | null | undefined): Sit
         : DEFAULT_CMS_CONTENT.homeSectionOrder,
     homeHero: {
       ...DEFAULT_CMS_CONTENT.homeHero,
-      ...(incoming.homeHero || {})
+      ...(incoming.homeHero || {}),
+      heroImage:
+        typeof incoming.homeHero?.heroImage === 'string' && incoming.homeHero.heroImage.trim()
+          ? incoming.homeHero.heroImage
+          : DEFAULT_CMS_CONTENT.homeHero.heroImage
     },
     whyMarketingMatters: {
       ...DEFAULT_CMS_CONTENT.whyMarketingMatters,
@@ -220,31 +225,38 @@ export function cacheCmsContent(content: SiteCmsContent): SiteCmsContent {
 }
 
 export async function fetchLiveCmsContent(): Promise<SiteCmsContent> {
-  // 1. Express API first
-  try {
-    const res = await fetch('/api/cms-content');
-    if (res.ok) {
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) {
-        const json = await res.json();
-        const raw = json?.cmsContent || json;
-        if (raw && typeof raw === 'object' && raw.homeHero) {
-          return cacheCmsContent(raw);
+  // 1. Express API when running full-stack server
+  if (await hasExpressBackend()) {
+    try {
+      const res = await fetch('/api/cms-content');
+      if (res.ok) {
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const json = await res.json();
+          const raw = json?.cmsContent || json;
+          if (raw && typeof raw === 'object' && raw.homeHero) {
+            return cacheCmsContent(raw);
+          }
         }
       }
+    } catch {
+      // fallback below
     }
-  } catch {
-    // fallback below
   }
 
-  // 2. Cloud Firestore fallback (admin_settings/pages stores items + cmsContent safely under existing rules)
-  try {
-    const pageSetting = await loadAdminSettingFromFirestore<{ items?: any[]; cmsContent?: SiteCmsContent }>('pages');
-    if (pageSetting?.cmsContent) {
-      return cacheCmsContent(pageSetting.cmsContent);
+  // 2. Query Firestore admin_settings/pages strictly when a signed-in session exists
+  // so public visitors never trigger permission-denied console errors or download Firebase unnecessarily.
+  const hasAuthSession =
+    typeof window !== 'undefined' && Boolean(window.localStorage.getItem('telca_auth_token'));
+  if (hasAuthSession) {
+    try {
+      const pageSetting = await loadAdminSettingFromFirestore<{ items?: any[]; cmsContent?: SiteCmsContent }>('pages');
+      if (pageSetting?.cmsContent) {
+        return cacheCmsContent(pageSetting.cmsContent);
+      }
+    } catch {
+      // fallback below
     }
-  } catch {
-    // fallback below
   }
 
   return getCachedCmsContent();

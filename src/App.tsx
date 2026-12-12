@@ -30,6 +30,7 @@ const WorkPage = lazy(() => import('./pages/WorkPage').then((m) => ({ default: m
 const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const LegalPolicyPage = lazy(() => import('./pages/LegalPolicyPage').then((m) => ({ default: m.LegalPolicyPage })));
 
 // Lazy-loaded interactive modals (only downloaded when triggered or after 45s timer)
 const ConsultationModal = lazy(() => import('./components/ConsultationModal').then((m) => ({ default: m.ConsultationModal })));
@@ -51,37 +52,72 @@ const PageFallback: React.FC = () => (
   </div>
 );
 
+const LEGAL_PAGE_TO_SLUG: Partial<Record<PageId, string>> = {
+  'legal-privacy': 'privacy-policy',
+  'legal-terms': 'terms-and-conditions',
+  'legal-cookies': 'cookie-policy',
+  'legal-refund': 'refund-and-cancellation',
+  'legal-disclaimer': 'disclaimer'
+};
+
+function resolveLegalRoute(rawSegment: string): { pageId: PageId; customSlug?: string } | null {
+  const seg = rawSegment.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!seg) return null;
+  if (seg === 'privacy-policy' || seg === 'legal/privacy-policy') return { pageId: 'legal-privacy' };
+  if (seg === 'terms-and-conditions' || seg === 'terms' || seg === 'legal/terms-and-conditions') {
+    return { pageId: 'legal-terms' };
+  }
+  if (seg === 'cookie-policy' || seg === 'legal/cookie-policy') return { pageId: 'legal-cookies' };
+  if (seg === 'refund-and-cancellation' || seg === 'refund-policy' || seg === 'legal/refund-and-cancellation') {
+    return { pageId: 'legal-refund' };
+  }
+  if (seg === 'disclaimer' || seg === 'legal/disclaimer') return { pageId: 'legal-disclaimer' };
+  if (seg.startsWith('legal/')) {
+    const slug = seg.slice('legal/'.length).trim();
+    if (slug) return { pageId: 'legal-custom', customSlug: slug };
+  }
+  return null;
+}
+
 function AppContent() {
-  const getPageFromHash = (): PageId => {
+  const getRouteFromLocation = (): { pageId: PageId; customSlug?: string } => {
+    const pathnameMatch = resolveLegalRoute(window.location.pathname);
+    if (pathnameMatch) return pathnameMatch;
+
     const rawHash = window.location.hash.replace('#', '').trim();
     const hash = rawHash.split('?')[0];
-    if (!hash || hash === 'home') return 'home';
-    if (hash === 'services') return 'services';
-    if (hash === 'approach') return 'approach';
-    if (hash === 'pricing' || hash === 'bundles') return 'pricing';
-    if (hash === 'about') return 'about';
-    if (hash === 'work' || hash === 'portfolio') return 'work';
-    if (hash === 'insights' || hash === 'resources' || hash === 'blog') return 'insights';
-    if (hash === 'contact') return 'contact';
-    if (hash === 'admin') return 'admin';
+    const hashLegalMatch = resolveLegalRoute(hash);
+    if (hashLegalMatch) return hashLegalMatch;
+
+    if (!hash || hash === 'home') return { pageId: 'home' };
+    if (hash === 'services') return { pageId: 'services' };
+    if (hash === 'approach') return { pageId: 'approach' };
+    if (hash === 'pricing' || hash === 'bundles') return { pageId: 'pricing' };
+    if (hash === 'about') return { pageId: 'about' };
+    if (hash === 'work' || hash === 'portfolio') return { pageId: 'work' };
+    if (hash === 'insights' || hash === 'resources' || hash === 'blog') return { pageId: 'insights' };
+    if (hash === 'contact') return { pageId: 'contact' };
+    if (hash === 'admin') return { pageId: 'admin' };
 
     if (hash.startsWith('services/')) {
       const sub = hash.replace('services/', '');
-      if (sub === 'paid-advertising') return 'service-paid-advertising';
-      if (sub === 'creative-production') return 'service-creative-production';
-      if (sub === 'social-media') return 'service-social-media';
-      if (sub === 'email-marketing') return 'service-email-marketing';
-      if (sub === 'ai-automation') return 'service-ai-automation';
+      if (sub === 'paid-advertising') return { pageId: 'service-paid-advertising' };
+      if (sub === 'creative-production') return { pageId: 'service-creative-production' };
+      if (sub === 'social-media') return { pageId: 'service-social-media' };
+      if (sub === 'email-marketing') return { pageId: 'service-email-marketing' };
+      if (sub === 'ai-automation') return { pageId: 'service-ai-automation' };
     }
 
     if (hash.startsWith('service-')) {
-      return hash as PageId;
+      return { pageId: hash as PageId };
     }
 
-    return 'home';
+    return { pageId: 'home' };
   };
 
-  const [currentPage, setCurrentPage] = useState<PageId>(getPageFromHash);
+  const initialRoute = getRouteFromLocation();
+  const [currentPage, setCurrentPage] = useState<PageId>(initialRoute.pageId);
+  const [customPolicySlug, setCustomPolicySlug] = useState<string>(initialRoute.customSlug || 'privacy-policy');
   const [consultationModalOpen, setConsultationModalOpen] = useState(false);
   const [defaultConsultationService, setDefaultConsultationService] = useState<string | undefined>(undefined);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
@@ -191,11 +227,19 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const handleHashChange = () => {
-      setCurrentPage(getPageFromHash());
+    const handleLocationChange = () => {
+      const next = getRouteFromLocation();
+      setCurrentPage(next.pageId);
+      if (next.customSlug) {
+        setCustomPolicySlug(next.customSlug);
+      }
     };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('hashchange', handleLocationChange);
+    window.addEventListener('popstate', handleLocationChange);
+    return () => {
+      window.removeEventListener('hashchange', handleLocationChange);
+      window.removeEventListener('popstate', handleLocationChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -235,13 +279,30 @@ function AppContent() {
     return () => document.removeEventListener('click', handleGlobalClick);
   }, [currentPage]);
 
-  const navigateTo = (pageId: PageId) => {
+  const navigateTo = (pageId: PageId, customSlug?: string) => {
     setCurrentPage(pageId);
+    const legalSlug = LEGAL_PAGE_TO_SLUG[pageId] || (pageId === 'legal-custom' ? customSlug : undefined);
+    if (legalSlug) {
+      if (pageId === 'legal-custom' && customSlug) {
+        setCustomPolicySlug(customSlug);
+      }
+      const nextPath = pageId === 'legal-custom' ? `/legal/${legalSlug}` : `/${legalSlug}`;
+      if (window.location.pathname !== nextPath || window.location.hash) {
+        window.history.pushState(null, '', nextPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     let targetHash: string = pageId;
     if (pageId.startsWith('service-')) {
       targetHash = `services/${pageId.replace('service-', '')}`;
     }
-    window.location.hash = targetHash;
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', `/#${targetHash}`);
+    } else {
+      window.location.hash = targetHash;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -391,6 +452,16 @@ function AppContent() {
           />
         );
 
+      case 'legal-privacy':
+      case 'legal-terms':
+      case 'legal-cookies':
+      case 'legal-refund':
+      case 'legal-disclaimer':
+      case 'legal-custom': {
+        const slug = LEGAL_PAGE_TO_SLUG[currentPage] || customPolicySlug;
+        return <LegalPolicyPage policySlug={slug} onNavigate={navigateTo} />;
+      }
+
       default:
         return (
           <HomePage
@@ -520,7 +591,7 @@ function AppContent() {
         hidden={currentPage === 'admin' || isModalActive || Boolean(liveEnquiryAlert)}
       />
 
-      {timedPopupReady && !user && currentPage !== 'admin' && (
+      {timedPopupReady && !user && currentPage !== 'admin' && !currentPage.startsWith('legal-') && (
         <Suspense fallback={null}>
           <TimedAuthPopup
             currentRoute={currentPage}
